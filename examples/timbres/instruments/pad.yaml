@@ -1,0 +1,29 @@
+version: 1
+kind: instrument
+name: "Mist Lattice"
+gain: 0.52
+oscillators:
+  - wave: sine
+    gain: 0.46
+    phaseMod:
+      ratio: 1.5
+      index: 0.9
+  - wave: triangle
+    gain: 0.27
+    detuneCents: -7
+  - wave: sine
+    gain: 0.17
+    transpose: 12
+ampEnvelope:
+  attack: 0.29
+  decay: 0.32
+  sustain: 0.76
+  release: 0.65
+filter:
+  type: lowpass
+  cutoffHz: 3200
+  q: 0.62
+lfos:
+  - target: amplitude
+    rateHz: 0.6
+    depth: 0.12

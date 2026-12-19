@@ -22,7 +22,7 @@ Start-Process -FilePath (Join-Path $PWD.Path 'porch-lantern.wav')
 
 Use `--sample-rate 44100` or `48000` and `--tail 0` or another duration in seconds when rendering. A render processes the sequence once and allows up to ten minutes including its tail. Validation exits with 0 for valid assets, 1 for invalid assets, and 2 for usage or I/O errors. Add `--json` to validate or inspect for structured output.
 
-The [minimal example](examples/minimal/song.yaml) loads a separate instrument file. See the [format reference](docs/FORMAT.md) to start writing a song. The expressive [planning fixture](examples/planning) can be validated and inspected. Rendering that fixture requires the DSP features in milestone 3.
+The [minimal example](examples/minimal/song.yaml) loads a separate instrument file. The [planning fixture](examples/planning/song.yaml) plays a retro pulse and bass duet. [Lanterns Below the Causeway](examples/timbres/song.yaml) includes reusable lead, bass, pad, kick, snare and hi-hat patches. See the [format reference](docs/FORMAT.md) to write a song.
 
 ## Use the synth directly
 
@@ -45,10 +45,11 @@ const wavBytes = encodeWav16(sampleRate, left, right);
 ```
 
 - `createSynth` takes an integer sample rate from 1 to 192,000 Hz, an ADSR envelope with attack, decay and release in seconds (0–10), and a sustain level from 0 to 1. Gain defaults to 0.25 and ranges from 0 to 1. Pan defaults to center and ranges from −1 to +1 using equal-power gains.
+- Pass a validated `instrument` in place of `envelope` to play an authored patch. `seed` defaults to 1. `maxVoices` defaults to 32 and accepts 1–64. A full pool reuses the oldest released voice first and then the oldest held voice. Check `stolenVoices` to detect the limit.
 - `scheduleNote` takes an integer MIDI pitch from 0 to 127 below half the sample rate and absolute start and end frames. The end frame starts the release. Velocity defaults to 0.8 and ranges from 0 to 1.
 - `render` fills two non-overlapping, equal-length `Float32Array` channels and advances the clock by their length. ADSR durations round to the nearest sample frame. Zero-frame stages advance immediately. A zero-frame release cuts the voice at its end frame.
 - `encodeWav16` converts equal-length stereo channels to a little-endian PCM16 WAV as a `Uint8Array`. Values beyond ±1 saturate during PCM conversion. Samples within range retain their gain.
 
 ## Render a YAML song from code
 
-`loadSong(source, resolver, file)` parses and validates a song, resolving referenced instruments through the supplied function. It returns `{ ok: true, value }` or `{ ok: false, diagnostics }`. Use `inspectSong(song)` for timing and track metadata, or `renderSong(song, { sampleRate, tailSeconds })` for left and right PCM, frame counts and peak/clipping statistics. Pass the PCM to `encodeWav16(sampleRate, left, right)` to export WAV. See the [implementation plan](docs/IMPLEMENTATION-PLAN.md).
+`loadSong(source, resolver, file)` parses and validates a song, resolving referenced instruments through the supplied function. It returns `{ ok: true, value }` or `{ ok: false, diagnostics }`. Use `inspectSong(song)` for timing and track metadata, `createSongRenderer(song, { sampleRate })` for sequential stereo blocks, or `renderSong(song, { sampleRate, tailSeconds })` for complete PCM, frame counts, peak and overload statistics. Pass the PCM to `encodeWav16(sampleRate, left, right)` to export WAV. See the [implementation plan](docs/IMPLEMENTATION-PLAN.md).

@@ -14,7 +14,14 @@ export interface CompiledSong {
   readonly rows: number;
   readonly noteCount: number;
   readonly peakHeldNotes: number;
+  sequencePosition(frame: number): SongPosition | undefined;
   notes(): IterableIterator<TrackerNote>;
+}
+
+export interface SongPosition {
+  readonly pattern: string;
+  readonly entry: number;
+  readonly row: number;
 }
 
 interface PatternNote {
@@ -62,16 +69,38 @@ export function compileSong(song: ResolvedSong, sampleRate: number): CompiledSon
   let rows = 0;
   let noteCount = 0;
   let peakHeldNotes = 0;
+  const startRows = [0];
   for (const entry of entries) {
     rows += entry.rows;
+    startRows.push(rows);
     noteCount += entry.noteCount;
     peakHeldNotes = Math.max(peakHeldNotes, entry.peakHeldNotes);
   }
+  const musicalFrames = framesAt(rows);
   return {
     rows,
-    musicalFrames: framesAt(rows),
+    musicalFrames,
     noteCount,
     peakHeldNotes,
+    sequencePosition(frame) {
+      if (!Number.isSafeInteger(frame) || frame < 0 || frame >= musicalFrames) return undefined;
+      let low = 0;
+      let high = entries.length;
+      while (high - low > 1) {
+        const middle = Math.floor((low + high) / 2);
+        if (framesAt(startRows[middle]) <= frame) low = middle;
+        else high = middle;
+      }
+      const entry = low;
+      low = startRows[entry];
+      high = startRows[entry + 1];
+      while (high - low > 1) {
+        const middle = Math.floor((low + high) / 2);
+        if (framesAt(middle) <= frame) low = middle;
+        else high = middle;
+      }
+      return { pattern: song.sequence[entry], entry, row: low - startRows[entry] };
+    },
     *notes() {
       let entryRow = 0;
       for (const entry of entries) {

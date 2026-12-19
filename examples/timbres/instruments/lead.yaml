@@ -1,0 +1,27 @@
+version: 1
+kind: instrument
+name: "Amber Filament"
+gain: 0.68
+oscillators:
+  - wave: pulse
+    gain: 0.5
+    pulseWidth: 0.32
+  - wave: triangle
+    gain: 0.27
+    detuneCents: 6
+ampEnvelope:
+  attack: 0.008
+  decay: 0.09
+  sustain: 0.64
+  release: 0.13
+filter:
+  type: lowpass
+  cutoffHz: 5700
+  q: 0.75
+lfos:
+  - target: pitchCents
+    rateHz: 4.7
+    depth: 9
+  - target: pulseWidth
+    rateHz: 1.3
+    depth: 0.045

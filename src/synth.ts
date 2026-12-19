@@ -1,3 +1,7 @@
+import { checkRenderBuffers, checkVoiceLimit } from "./dsp/limits.js";
+import { VoicePatch, VoicePool } from "./dsp/voice.js";
+import type { Instrument } from "./format/model.js";
+
 export interface AmplitudeEnvelope {
   readonly attack: number;
   readonly decay: number;
@@ -5,12 +9,16 @@ export interface AmplitudeEnvelope {
   readonly release: number;
 }
 
-export interface SynthOptions {
+export type SynthOptions = {
   readonly sampleRate: number;
-  readonly envelope: AmplitudeEnvelope;
   readonly gain?: number;
   readonly pan?: number;
-}
+  readonly maxVoices?: number;
+  readonly seed?: number;
+} & (
+  { readonly envelope: AmplitudeEnvelope; readonly instrument?: never } |
+  { readonly instrument: Instrument; readonly envelope?: never }
+);
 
 export interface ScheduledNote {
   readonly midiNote: number;
@@ -20,21 +28,12 @@ export interface ScheduledNote {
 }
 
 export interface Synth {
+  readonly stolenVoices: number;
   scheduleNote(note: ScheduledNote): void;
   render(left: Float32Array, right: Float32Array): void;
 }
 
-interface Voice {
-  readonly startFrame: number;
-  readonly endFrame: number;
-  readonly finishFrame: number;
-  readonly phaseStep: number;
-  readonly releaseLevel: number;
-  readonly velocity: number;
-  phase: number;
-}
-
-const tau = 2 * Math.PI;
+const maxPendingNotes = 65_536;
 
 function checkRange(value: number, min: number, max: number, name: string): void {
   if (!Number.isFinite(value) || value < min || value > max) {
@@ -42,40 +41,38 @@ function checkRange(value: number, min: number, max: number, name: string): void
   }
 }
 
-export function createSynth({ sampleRate, envelope, gain = 0.25, pan = 0 }: SynthOptions): Synth {
-  if (!Number.isInteger(sampleRate)) {
-    throw new RangeError("sampleRate must be an integer.");
-  }
+function sineInstrument(ampEnvelope: AmplitudeEnvelope): Instrument {
+  return {
+    version: 1, kind: "instrument", name: "Sine", gain: 1, ampEnvelope,
+    oscillators: [{ wave: "sine", gain: 1, transpose: 0, detuneCents: 0, pulseWidth: 0.5 }],
+  };
+}
+
+export function createSynth({
+  sampleRate, envelope, instrument, gain = 0.25, pan = 0, maxVoices = 32, seed = 1,
+}: SynthOptions): Synth {
+  if (!Number.isInteger(sampleRate)) throw new RangeError("sampleRate must be an integer.");
   checkRange(sampleRate, 1, 192_000, "sampleRate");
   checkRange(gain, 0, 1, "gain");
   checkRange(pan, -1, 1, "pan");
-  const { attack, decay, sustain, release } = envelope;
+  checkVoiceLimit(maxVoices);
+  if (!Number.isInteger(seed)) throw new RangeError("seed must be an integer.");
+  checkRange(seed, 0, 0xffff_ffff, "seed");
+  const sound = instrument ?? sineInstrument(envelope);
+  const { attack, decay, sustain, release } = sound.ampEnvelope;
   checkRange(attack, 0, 10, "attack");
   checkRange(decay, 0, 10, "decay");
   checkRange(sustain, 0, 1, "sustain");
   checkRange(release, 0, 10, "release");
-  const attackFrames = Math.round(attack * sampleRate);
-  const decayFrames = Math.round(decay * sampleRate);
-  const sustainFrame = attackFrames + decayFrames;
-  const releaseFrames = Math.round(release * sampleRate);
-
-  const leftGain = gain * Math.sqrt((1 - pan) / 2);
-  const rightGain = gain * Math.sqrt((1 + pan) / 2);
-  const pending: Voice[] = [];
-  const active: Voice[] = [];
+  const patch = new VoicePatch(sound, sampleRate, gain, pan);
+  const pool = new VoicePool(sampleRate, seed, maxVoices);
+  const pending: Required<ScheduledNote>[] = [];
   let frame = 0;
 
-  function heldLevel(age: number): number {
-    if (age < attackFrames) return age / attackFrames;
-    if (age < sustainFrame) return 1 - (1 - sustain) * (age - attackFrames) / decayFrames;
-    return sustain;
-  }
-
   return {
+    get stolenVoices() { return pool.steals; },
     scheduleNote({ midiNote, startFrame, endFrame, velocity = 0.8 }) {
-      if (!Number.isInteger(midiNote)) {
-        throw new RangeError("midiNote must be an integer.");
-      }
+      if (!Number.isInteger(midiNote)) throw new RangeError("midiNote must be an integer.");
       checkRange(midiNote, 0, 127, "midiNote");
       checkRange(velocity, 0, 1, "velocity");
       if (!Number.isSafeInteger(startFrame) || startFrame < frame) {
@@ -84,57 +81,38 @@ export function createSynth({ sampleRate, envelope, gain = 0.25, pan = 0 }: Synt
       if (!Number.isSafeInteger(endFrame) || endFrame <= startFrame) {
         throw new RangeError("endFrame must be an integer after startFrame.");
       }
-      const frequency = 440 * 2 ** ((midiNote - 69) / 12);
-      if (frequency >= sampleRate / 2) {
+      if (instrument === undefined && 440 * 2 ** ((midiNote - 69) / 12) >= sampleRate / 2) {
         throw new RangeError("Note frequency must be below half the sample rate.");
       }
-
-      const releaseLevel = heldLevel(endFrame - startFrame);
-      const finishFrame = releaseLevel > 0 ? endFrame + releaseFrames : endFrame;
-      if (!Number.isSafeInteger(finishFrame)) {
+      if (!Number.isSafeInteger(endFrame + patch.amplitude.release)) {
         throw new RangeError("Release would exceed the safe frame range.");
       }
+      if (pending.length >= maxPendingNotes) throw new RangeError("Pending note limit reached. Render a block before scheduling more.");
 
-      pending.push({ startFrame, endFrame, finishFrame, phaseStep: tau * frequency / sampleRate, releaseLevel, velocity, phase: 0 });
-      pending.sort((first, second) => first.startFrame - second.startFrame);
+      let low = 0;
+      let high = pending.length;
+      while (high > low) {
+        const middle = Math.floor((low + high) / 2);
+        if (pending[middle].startFrame <= startFrame) low = middle + 1;
+        else high = middle;
+      }
+      pending.splice(low, 0, { midiNote, startFrame, endFrame, velocity });
     },
 
     render(left, right) {
-      if (left.length !== right.length) {
-        throw new RangeError("Render buffers must have equal lengths.");
-      }
-      if (left.buffer === right.buffer &&
-          left.byteOffset < right.byteOffset + right.byteLength &&
-          right.byteOffset < left.byteOffset + left.byteLength) {
-        throw new RangeError("Render buffers must not overlap.");
-      }
+      checkRenderBuffers(left, right);
       if (!Number.isSafeInteger(frame + left.length)) {
         throw new RangeError("Render block would exceed the safe frame range.");
       }
-
       let nextNote = 0;
       for (let index = 0; index < left.length; index++, frame++) {
         while (nextNote < pending.length && pending[nextNote].startFrame === frame) {
-          active.push(pending[nextNote++]);
+          const note = pending[nextNote++];
+          pool.start(patch, frame, note.endFrame, note.midiNote, note.velocity);
         }
-
-        let sample = 0;
-        let continuingVoices = 0;
-        for (let voiceIndex = 0; voiceIndex < active.length; voiceIndex++) {
-          const voice = active[voiceIndex];
-          if (frame >= voice.finishFrame) continue;
-
-          const level = frame < voice.endFrame
-            ? heldLevel(frame - voice.startFrame)
-            : voice.releaseLevel * (voice.finishFrame - frame) / releaseFrames;
-          sample += Math.sin(voice.phase) * level * voice.velocity;
-          voice.phase += voice.phaseStep;
-          if (voice.phase >= tau) voice.phase -= tau;
-          active[continuingVoices++] = voice;
-        }
-        active.length = continuingVoices;
-        left[index] = sample * leftGain;
-        right[index] = sample * rightGain;
+        pool.mix(frame);
+        left[index] = pool.left;
+        right[index] = pool.right;
       }
       if (nextNote > 0) pending.splice(0, nextNote);
     },

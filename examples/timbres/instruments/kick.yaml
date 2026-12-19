@@ -1,0 +1,18 @@
+version: 1
+kind: instrument
+name: "Copper Thump"
+gain: 0.8
+oscillators:
+  - wave: sine
+    gain: 0.92
+ampEnvelope:
+  attack: 0.002
+  decay: 0.17
+  sustain: 0.02
+  release: 0.045
+pitchEnvelope:
+  attack: 0
+  decay: 0.027
+  sustain: 0
+  release: 0.04
+  amount: 2400

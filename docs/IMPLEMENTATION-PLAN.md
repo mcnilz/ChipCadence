@@ -28,12 +28,15 @@ The [minimal example](../examples/minimal/song.yaml) renders 192,000 music frame
 
 ## 3. Expressive fixed virtual sound chip
 
-- [ ] Add band-limited saw, pulse and triangle, seeded noise, oscillator tuning/mixing, resonant filters.
-- [ ] Add pitch/filter envelopes, LFOs, phase modulation, note effects, stereo pan, delay, bounded polyphony, voice stealing and output diagnostics.
-- [ ] Complete format feature coverage and range checks; verify planning example. Add original lead, bass, pad, kick, snare and hi-hat patches with listening checks.
-- [ ] Add tests for frequency, spectrum, stability, envelopes, delay timing, overload and deterministic block rendering.
+- [x] Add band-limited saw, pulse and triangle, seeded noise, oscillator tuning/mixing, resonant filters.
+- [x] Add pitch/filter envelopes, LFOs, phase modulation, note effects, stereo pan, delay, bounded polyphony, voice stealing and output diagnostics.
+- [x] Complete format feature coverage and range checks, verify the planning example, and add original lead, bass, pad, kick, snare and hi-hat patches.
+- [x] Add tests for frequency, spectrum, stability, envelopes, delay timing, voice overload and deterministic block rendering.
+- [ ] Listen to the planning song and all six patches using the [listening checklist](ACCEPTANCE.md#h-listening-checklist).
 
 **Exit:** Produce original retro and atmospheric timbres, percussive sounds and the full planning fixture with useful diagnostics.
+
+The spectral regression at 48 kHz requires a selected folded harmonic on a high note to stay below 45% of its naive-waveform amplitude while preserving a characteristic in-band harmonic. The shared renderer and offline path produce identical PCM for irregular block sizes in the same runtime.
 
 ## 4. Browser playback and minimal reference player
 

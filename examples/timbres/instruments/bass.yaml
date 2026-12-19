@@ -1,0 +1,25 @@
+version: 1
+kind: instrument
+name: "Slate Root"
+gain: 0.68
+oscillators:
+  - wave: sawtooth
+    gain: 0.68
+  - wave: sine
+    gain: 0.23
+    transpose: -12
+ampEnvelope:
+  attack: 0.006
+  decay: 0.14
+  sustain: 0.62
+  release: 0.12
+filter:
+  type: lowpass
+  cutoffHz: 510
+  q: 0.84
+filterEnvelope:
+  attack: 0
+  decay: 0.12
+  sustain: 0
+  release: 0.06
+  amount: 1500

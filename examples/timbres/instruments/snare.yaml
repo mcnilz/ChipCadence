@@ -1,0 +1,27 @@
+version: 1
+kind: instrument
+name: "Paper Snap"
+gain: 0.74
+oscillators:
+  - wave: noise
+    gain: 0.64
+  - wave: sine
+    gain: 0.24
+    phaseMod:
+      ratio: 1.47
+      index: 0.85
+ampEnvelope:
+  attack: 0.001
+  decay: 0.12
+  sustain: 0.01
+  release: 0.05
+filter:
+  type: highpass
+  cutoffHz: 120
+  q: 0.75
+filterEnvelope:
+  attack: 0
+  decay: 0.05
+  sustain: 0
+  release: 0.035
+  amount: 1250

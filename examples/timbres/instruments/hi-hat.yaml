@@ -1,0 +1,16 @@
+version: 1
+kind: instrument
+name: "Glass Ticks"
+gain: 0.68
+oscillators:
+  - wave: noise
+    gain: 0.85
+ampEnvelope:
+  attack: 0.001
+  decay: 0.055
+  sustain: 0
+  release: 0.025
+filter:
+  type: bandpass
+  cutoffHz: 9400
+  q: 0.9

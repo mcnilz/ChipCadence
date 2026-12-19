@@ -1,6 +1,6 @@
 # ChipCadence format v1 — proposed normative grammar
 
-This reference is the format implementation contract. The [minimal song](../examples/minimal/song.yaml) exercises the YAML-to-WAV path. The [planning song](../examples/planning/song.yaml) exercises the full schema, with expressive playback introduced in milestone 3. Both browser and CLI must accept the same syntax. Finalize any changes together with tests and all examples before releasing format v1.
+This reference is the format implementation contract. The [minimal song](../examples/minimal/song.yaml) exercises the YAML-to-WAV path. The [planning song](../examples/planning/song.yaml) and [instrument showcase](../examples/timbres/song.yaml) demonstrate expressive patches and tracker effects. Both browser and CLI must accept the same syntax. Finalize any changes together with tests and all examples before releasing format v1.
 
 ## 1. Restricted YAML profile
 
@@ -85,7 +85,7 @@ lfos:
 | pulseWidth | 0.05–0.95; only for pulse | 0.5 |
 | phaseMod | mapping below; not for noise | disabled |
 
-Each oscillator receives note pitch plus transpose/detune and voice pitch modulation. Noise does not track oscillator pitch. For noise, reject explicit transpose, detuneCents, pulseWidth and phaseMod properties; voice-wide pitch modulation affects only pitched oscillators. Oscillator phases begin at zero when triggering a new voice; seeded per-voice PRNG state makes noise reproducible. Mix oscillator gains linearly with headroom; do not normalize individual notes based on oscillator count.
+Each oscillator receives note pitch plus transpose/detune and voice pitch modulation. Noise does not track oscillator pitch. For noise, reject explicit transpose, detuneCents, pulseWidth and phaseMod properties; voice-wide pitch modulation affects only pitched oscillators. Oscillator phases begin at zero on each note. Noise uses xorshift32 (shifts 13, 17 and 5) with per-oscillator state derived from the song seed and note creation order. Pulse and saw use PolyBLEP, and triangle uses PolyBLAMP. Pitch steps and filter cutoff are capped at 45% of the actual sample rate. Mix oscillator gains linearly with headroom; do not normalize individual notes based on oscillator count.
 
 `phaseMod` contains required `ratio` (0.25–16, multiplier of oscillator frequency), required `index` (0–8 radians). Use a sine modulator. This is a fixed phase-modulation primitive providing FM-like timbre, not a model of a named chip.
 
