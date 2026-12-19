@@ -16,6 +16,7 @@ export interface RenderedSong {
   readonly left: Float32Array;
   readonly right: Float32Array;
   readonly peak: number;
+  readonly rms: number;
   readonly clippedSamples: number;
   readonly nonFiniteSamples: number;
   readonly stolenVoices: number;
@@ -44,6 +45,7 @@ export function renderSong(
   const left = new Float32Array(frames);
   const right = new Float32Array(frames);
   let peak = 0;
+  let sumSquares = 0;
   let clippedSamples = 0;
   let nonFiniteSamples = 0;
   for (let frame = 0; frame < frames; frame += blockSize) {
@@ -61,8 +63,13 @@ export function renderSong(
       const leftPeak = Math.abs(left[index]);
       const rightPeak = Math.abs(right[index]);
       peak = Math.max(peak, leftPeak, rightPeak);
+      sumSquares += leftPeak * leftPeak + rightPeak * rightPeak;
       clippedSamples += Number(leftPeak > 1) + Number(rightPeak > 1);
     }
   }
-  return { sampleRate, musicalFrames, frames, left, right, peak, clippedSamples, nonFiniteSamples, stolenVoices: renderer.stolenVoices };
+  const rms = Math.sqrt(sumSquares / (2 * frames));
+  return {
+    sampleRate, musicalFrames, frames, left, right, peak, rms, clippedSamples, nonFiniteSamples,
+    stolenVoices: renderer.stolenVoices,
+  };
 }

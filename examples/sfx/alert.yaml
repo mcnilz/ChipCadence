@@ -1,0 +1,38 @@
+version: 1
+kind: song
+title: "Weather Signal"
+bpm: 144
+rowsPerBeat: 4
+instruments:
+  bell:
+    version: 1
+    kind: instrument
+    name: "Small wire bell"
+    oscillators:
+      - wave: sine
+        gain: 0.63
+        phaseMod:
+          ratio: 2.71
+          index: 0.4
+      - wave: triangle
+        gain: 0.23
+        transpose: 12
+    ampEnvelope:
+      attack: 0.005
+      decay: 0.15
+      sustain: 0.34
+      release: 0.2
+tracks:
+  bell:
+    instrument: bell
+    pan: 0.18
+patterns:
+  signal:
+    rows: 8
+    tracks:
+      bell:
+        - "0 E5 1 0.55"
+        - "2 A5 1 0.65"
+        - "4 F5,D6 4 0.52"
+sequence:
+  - signal

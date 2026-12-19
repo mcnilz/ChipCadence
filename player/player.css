@@ -65,7 +65,7 @@ button:not(:disabled):hover { border-color: var(--accent); }
 button:disabled { opacity: 0.48; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-.file-actions, .transport-actions, .export-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.file-actions, .transport-actions, .export-row, .effect-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .file-actions { margin-top: 0.85rem; }
 .file-actions button { flex: 1; }
 .transport-actions > button { flex: 1; }
@@ -104,7 +104,8 @@ progress { display: block; width: 100%; height: 0.65rem; margin-bottom: 1.15rem;
 .mix-channel .gain-row { grid-template-columns: minmax(0, 1fr) 3.2rem; margin-top: 0; }
 .mix-channel button[aria-pressed="true"] { border-color: var(--accent); }
 .export-row { border-top: 1px solid var(--line); margin-top: 0.75rem; padding-top: 1rem; align-items: center; }
-.export-row p { margin: 0; color: var(--muted); font-size: 0.88rem; }
+.effect-actions { margin-top: 0.5rem; align-items: center; }
+.export-row p, .effect-actions p { margin: 0; color: var(--muted); font-size: 0.88rem; }
 
 .diagnostics h2 { color: #ffc9a2; }
 .diagnostics ul { margin: 0.75rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }

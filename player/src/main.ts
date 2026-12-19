@@ -38,6 +38,7 @@ const crossfade = element<HTMLButtonElement>("crossfade");
 const fadeTime = element<HTMLInputElement>("fade-time");
 const transitionStatus = element("transition-status");
 const playSfx = element<HTMLButtonElement>("play-sfx");
+const soundEffect = element<HTMLSelectElement>("sound-effect");
 const sfxStatus = element("sfx-status");
 const songMix = element("song-mix");
 const solo = element<HTMLSelectElement>("solo");
@@ -47,11 +48,14 @@ const voiceWarning = element("voice-warning");
 
 const sourceLimit = 256 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
-const examplePaths = new Map([
-  ["minimal", "minimal/song.yaml"],
-  ["planning", "planning/song.yaml"],
-  ["timbres", "timbres/song.yaml"],
+const exampleCatalog = new Map([
+  ["minimal", "Porch Lantern"],
+  ["planning", "Lantern Harbour"],
+  ["timbres", "Lanterns Below the Causeway"],
+  ["electronic", "Relay at Dusk"],
+  ["percussion", "Three Solenoids"],
 ]);
+const effectNames = new Set(["click", "door", "alert"]);
 const exampleRoot = new URL("../../examples/", import.meta.url);
 const statusMessages: Record<PlayerState["status"], string> = {
   idle: "Choose an example or local YAML.",
@@ -73,8 +77,9 @@ let fadePending = false;
 let sfxPending = false;
 let loadRevision = 0;
 let targetRevision = 0;
+let effectRevision = 0;
 let targetSong: ResolvedSong | undefined;
-let clickEffect: ResolvedSong | undefined;
+let selectedEffect: ResolvedSong | undefined;
 let selection = new Map<string, File>();
 let duration = 0;
 let firstPattern = "";
@@ -111,7 +116,7 @@ function updateControls(): void {
   download.disabled = !song || exportPending;
   loop.disabled = !song?.loop;
   crossfade.disabled = !targetSong || fadePending || lastState?.crossfading === true;
-  playSfx.disabled = !clickEffect || sfxPending;
+  playSfx.disabled = !selectedEffect || sfxPending;
 }
 
 function setPosition(state?: PlayerState): void {
@@ -135,7 +140,7 @@ function showPlayerState(state: PlayerState): void {
     loop.checked = state.looping;
     setPosition(state);
   }
-  if (clickEffect) {
+  if (selectedEffect) {
     sfxStatus.textContent = state.activeSfx > 0 ? `Active sound effects: ${state.activeSfx}` : "";
   }
   if (state.stolenVoices > 0) {
@@ -284,8 +289,8 @@ async function readExample(url: URL, root: URL): Promise<string> {
 }
 
 function chooseExample(): void {
-  const path = examplePaths.get(examples.value);
-  if (!path) return;
+  if (!exampleCatalog.has(examples.value)) return;
+  const path = `${examples.value}/song.yaml`;
   songChoice.hidden = true;
   selection.clear();
   const url = new URL(path, exampleRoot);
@@ -301,7 +306,7 @@ async function loadControlledSong(path: string) {
 
 async function chooseTarget(): Promise<void> {
   const revision = ++targetRevision;
-  const path = examplePaths.get(target.value);
+  const path = exampleCatalog.has(target.value) ? `${target.value}/song.yaml` : undefined;
   targetSong = undefined;
   updateControls();
   setTransitionStatus(path ? "Loading target…" : "");
@@ -352,29 +357,38 @@ async function startCrossfade(): Promise<void> {
 }
 
 async function prepareSfx(): Promise<void> {
-  const path = "sfx/click.yaml";
+  const revision = ++effectRevision;
+  selectedEffect = undefined;
+  updateControls();
+  if (!effectNames.has(soundEffect.value)) return;
+  const path = `sfx/${soundEffect.value}.yaml`;
+  sfxStatus.textContent = "Loading effect…";
   try {
     const result = await loadControlledSong(path);
+    if (revision !== effectRevision) return;
     if (result.ok) {
-      clickEffect = result.value;
+      selectedEffect = result.value;
+      const active = player?.state.activeSfx ?? 0;
+      sfxStatus.textContent = active > 0 ? `Active sound effects: ${active}` : "";
       updateControls();
     } else {
-      sfxStatus.textContent = "Click effect is unavailable.";
+      sfxStatus.textContent = "Sound effect is unavailable.";
       showDiagnostics(result.diagnostics);
     }
   } catch (error) {
-    sfxStatus.textContent = "Click effect is unavailable.";
+    if (revision !== effectRevision) return;
+    sfxStatus.textContent = "Sound effect is unavailable.";
     showError("SOURCE_READ_FAILED", error, path);
   }
 }
 
 async function triggerSfx(): Promise<void> {
-  if (!clickEffect || sfxPending) return;
+  if (!selectedEffect || sfxPending) return;
   sfxPending = true;
   showDiagnostics([]);
   updateControls();
   try {
-    await getPlayer().playSfx(clickEffect);
+    await getPlayer().playSfx(selectedEffect);
   } catch (error) {
     showError("SFX_PLAYBACK_FAILED", error);
   } finally {
@@ -514,10 +528,15 @@ function exportWav(): void {
   }
 }
 
+for (const [id, title] of exampleCatalog) {
+  examples.add(new Option(title, id));
+  target.add(new Option(title, id));
+}
 examples.addEventListener("change", chooseExample);
 target.addEventListener("change", () => void chooseTarget());
 crossfade.addEventListener("click", () => void startCrossfade());
 playSfx.addEventListener("click", () => void triggerSfx());
+soundEffect.addEventListener("change", () => void prepareSfx());
 localSong.addEventListener("change", loadSelectedSong);
 element("open-files").addEventListener("click", () => files.click());
 const openFolder = element<HTMLButtonElement>("open-folder");

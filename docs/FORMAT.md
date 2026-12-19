@@ -223,6 +223,8 @@ Required `timeSeconds` 0.01–2; optional `feedback` 0–0.95 default 0.25; opti
 
 `start`: zero-based sequence index, inclusive. `end`: exclusive index > start and <= sequence length. At playback, after the last row of sequence entry end-1, perform the first row of start without inserting a sample. If loop is disabled, play all entries once, including any outro. If loop enabled, play intro and repeat region indefinitely until stopped or loop disabled; disabling continues through the end of the current region and then outro. Rendered loops are finite as specified in SPEC.md. No resetting effect state at the loop seam.
 
+The CLI can render multiple passes of just the region with `render song.yaml -o cue.wav --loops 3`. It plays entries before `start` once, entries from `start` through `end - 1` three times, then entries starting at `end` once. `inspect song.yaml --audio --loops 3 --json` reports both the one-pass arrangement duration and the rendered duration including the tail.
+
 ## 5. Packaging and diagnostics
 
 `bundle` emits UTF-8, two-space block YAML using double-quoted strings where needed, stable identifiers and fully inline instrument definitions. A bundle must validate and produce equivalent audio at the same seed, sample rate and render options as the unbundled song. Parsing the emitted bytes again is part of the test.

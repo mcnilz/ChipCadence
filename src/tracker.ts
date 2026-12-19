@@ -256,6 +256,14 @@ export function compileSong(song: ResolvedSong, sampleRate: number, loopCount?: 
 
 export function inspectSong(song: ResolvedSong, sampleRate = 48_000) {
   const { rows, musicalFrames, noteCount, peakHeldNotes } = compileSong(song, sampleRate);
+  const patternUses = new Map<string, number>();
+  for (const id of song.sequence) patternUses.set(id, (patternUses.get(id) ?? 0) + 1);
+  const trackNoteCounts = Object.fromEntries(Object.keys(song.tracks).map((id) => [id, 0]));
+  for (const [id, uses] of patternUses) {
+    for (const [track, events] of Object.entries(song.patterns[id].tracks)) {
+      for (const event of events) trackNoteCounts[track] += event.notes.length * uses;
+    }
+  }
   return {
     title: song.title,
     bpm: song.bpm,
@@ -271,5 +279,6 @@ export function inspectSong(song: ResolvedSong, sampleRate = 48_000) {
     ...(song.loop === undefined ? {} : { loop: song.loop }),
     noteCount,
     peakHeldNotes,
+    trackNoteCounts,
   };
 }

@@ -4,6 +4,7 @@ export { encodeWav16 } from "./wav.js";
 export { parseYaml } from "./format/yaml.js";
 export type { Diagnostic, Result, SourceLocation } from "./format/yaml.js";
 export { loadSong, validateInstrument, validateSong } from "./format/validate.js";
+export { bundleSong } from "./format/bundle.js";
 export type { AssetResolver, Instrument, NoteEvent, Pattern, ResolvedSong, Song, Track } from "./format/model.js";
 export { compileSong, inspectSong } from "./tracker.js";
 export type { CompiledSong, SongPosition, TrackerCursor, TrackerNote } from "./tracker.js";

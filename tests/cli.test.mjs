@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -190,4 +190,71 @@ test("a local instrument path cannot escape the song directory through a link", 
   assert.equal(result.status, 1, result.stderr);
   const { diagnostics } = JSON.parse(result.stdout);
   assert.ok(diagnostics.some(diagnostic => /outside the song directory/.test(diagnostic.message)), result.stdout);
+});
+
+test("render and inspect --audio use the same finite loop expansion", async t => {
+  const directory = await workspace(t);
+  const loopSong = song.slice(0, song.indexOf("sequence:")) + `  intro:
+    rows: 2
+  outro:
+    rows: 3
+sequence:
+  - intro
+  - phrase
+  - outro
+loop:
+  start: 1
+  end: 2
+`;
+  await writeSong(directory, loopSong);
+  const options = ["--loops", "3", "--tail", "0", "--sample-rate", "44100", "--json"];
+  const render = cli(directory, "render", "song.yaml", "-o", "out.wav", ...options);
+  assert.equal(render.status, 0, render.stderr || render.stdout);
+  const report = JSON.parse(render.stdout);
+  assert.equal(report.musicalFrames, 93_713);
+  assert.equal(report.frames, 93_713);
+  assert.equal(report.nonFiniteSamples, 0);
+
+  const inspect = cli(directory, "inspect", "song.yaml", "--audio", ...options);
+  assert.equal(inspect.status, 0, inspect.stderr || inspect.stdout);
+  const summary = JSON.parse(inspect.stdout);
+  assert.equal(summary.rows, 9);
+  assert.equal(summary.audio.frames, report.frames);
+  assert.equal(summary.audio.durationSeconds, 93_713 / 44_100);
+  assert.equal(summary.audio.peak, report.peak);
+  assert.ok(summary.audio.rms > 0 && summary.audio.rms < summary.audio.peak);
+  assert.equal(summary.audio.clippedSamples, 0);
+
+  const human = cli(directory, "inspect", "song.yaml", "--audio", "--loops", "3", "--tail", "0");
+  assert.equal(human.status, 0, human.stderr);
+  assert.match(human.stdout, /Arrangement · 9 rows · 1\.125 s/);
+  assert.match(human.stdout, /Rendered audio · 2\.125 s/);
+
+  await writeSong(directory);
+  const denied = cli(directory, "render", "song.yaml", "-o", "out.wav", "--loops", "2", "--json");
+  assert.equal(denied.status, 2, denied.stderr || denied.stdout);
+  assert.match(JSON.parse(denied.stdout).diagnostics[0].message, /loop/i);
+});
+
+test("bundle is deterministic, is protected from input aliases, and renders without its source assets", async t => {
+  const directory = await workspace(t);
+  await writeSong(directory);
+  for (const output of ["one.yaml", "two.yaml"]) {
+    const result = cli(directory, "bundle", "song.yaml", "-o", output);
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const one = await readFile(join(directory, "one.yaml"), "utf8");
+  assert.equal(one, await readFile(join(directory, "two.yaml"), "utf8"));
+  assert.doesNotMatch(one, /tone\.yaml/);
+  const denied = cli(directory, "bundle", "song.yaml", "-o", "./tone.yaml");
+  assert.equal(denied.status, 2, denied.stderr);
+  assert.match(denied.stderr, /OUTPUT_IS_INPUT/);
+  assert.equal(await readFile(join(directory, "tone.yaml"), "utf8"), instrument);
+
+  const original = cli(directory, "render", "song.yaml", "-o", "original.wav");
+  assert.equal(original.status, 0, original.stderr);
+  await unlink(join(directory, "tone.yaml"));
+  const bundled = cli(directory, "render", "one.yaml", "-o", "bundled.wav");
+  assert.equal(bundled.status, 0, bundled.stderr);
+  assert.deepEqual(await readFile(join(directory, "bundled.wav")), await readFile(join(directory, "original.wav")));
 });

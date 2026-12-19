@@ -20,9 +20,26 @@ Start-Process -FilePath (Join-Path $PWD.Path 'porch-lantern.wav')
 
 `Porch Lantern` has four seconds of music and a two-second render tail. Listen at moderate volume for the opening two-note chord, clear pitches, smooth attacks and releases, and the short rest before the fourth event of each phrase. See the [acceptance checklist](docs/ACCEPTANCE.md).
 
-Use `--sample-rate 44100` or `48000` and `--tail 0` or another duration in seconds when rendering. A render processes the sequence once and allows up to ten minutes including its tail. Validation exits with 0 for valid assets, 1 for invalid assets, and 2 for usage or I/O errors. Add `--json` to validate or inspect for structured output.
+Use `--sample-rate 44100` or `48000` and `--tail 0` or another duration in seconds when rendering. Rendering defaults to one pass through the sequence and allows up to ten minutes including the tail. For scripts, add `--json`. Exit codes are 0 for success, 1 for invalid source assets and 2 for usage, rendering limit or I/O errors.
 
-The [minimal example](examples/minimal/song.yaml) loads a separate instrument file. The [planning fixture](examples/planning/song.yaml) plays a retro pulse and bass duet. [Lanterns Below the Causeway](examples/timbres/song.yaml) includes reusable lead, bass, pad, kick, snare and hi-hat patches. See the [format reference](docs/FORMAT.md) to write a song.
+```powershell
+node .\cli\chipcadence.mjs inspect .\examples\planning\song.yaml --audio --loops 3 --json
+node .\cli\chipcadence.mjs render .\examples\planning\song.yaml -o .\harbour.wav --loops 3
+node .\cli\chipcadence.mjs bundle .\examples\planning\song.yaml -o .\harbour.bundle.yaml
+```
+
+In `inspect --audio --json`, `durationSeconds` is the arrangement length and `audio.durationSeconds` is the rendered length including loop repetitions and tail. A bundle stores the song and all its instruments in one YAML file. Select that file directly in the reference player.
+
+| Example | What it demonstrates |
+|---|---|
+| [Porch Lantern](examples/minimal/song.yaml) | A two-note chord and an external sine instrument |
+| [Lantern Harbour](examples/planning/song.yaml) | Retro pulse lead, bass and delay |
+| [Lanterns Below the Causeway](examples/timbres/song.yaml) | Ambient lead, bass, pad and synthesized percussion |
+| [Relay at Dusk](examples/electronic/song.yaml) | An electronic groove with intro, loop and outro |
+| [Three Solenoids](examples/percussion/song.yaml) | Individual kick, snare and hi-hat followed by a combined groove |
+| [Glass Switch](examples/sfx/click.yaml), [Bakery Latch](examples/sfx/door.yaml), [Weather Signal](examples/sfx/alert.yaml) | One-shot click, door and alert effects |
+
+See the [format reference](docs/FORMAT.md) to write a song.
 
 ## Play in a browser
 

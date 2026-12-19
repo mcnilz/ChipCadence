@@ -1,0 +1,317 @@
+version: 1
+kind: song
+title: "Relay at Dusk"
+bpm: 124
+rowsPerBeat: 8
+seed: 78138
+gain: 0.71
+instruments:
+  pluck:
+    version: 1
+    kind: instrument
+    name: "Signal Through Glass"
+    gain: 0.67
+    oscillators:
+      - wave: pulse
+        gain: 0.48
+        pulseWidth: 0.29
+      - wave: sine
+        gain: 0.29
+        transpose: 12
+        phaseMod:
+          ratio: 1.5
+          index: 0.58
+    ampEnvelope:
+      attack: 0.006
+      decay: 0.17
+      sustain: 0.2
+      release: 0.15
+    filter:
+      type: lowpass
+      cutoffHz: 1300
+      q: 1.1
+    filterEnvelope:
+      attack: 0
+      decay: 0.12
+      sustain: 0
+      release: 0.12
+      amount: 2400
+  sub:
+    version: 1
+    kind: instrument
+    name: "Switching Current"
+    gain: 0.77
+    oscillators:
+      - wave: triangle
+        gain: 0.67
+      - wave: sawtooth
+        gain: 0.25
+        transpose: 12
+    ampEnvelope:
+      attack: 0.009
+      decay: 0.15
+      sustain: 0.68
+      release: 0.09
+    filter:
+      type: lowpass
+      cutoffHz: 440
+      q: 1.15
+  pad:
+    version: 1
+    kind: instrument
+    name: "Evening Bus"
+    gain: 0.66
+    oscillators:
+      - wave: triangle
+        gain: 0.5
+        detuneCents: -7
+      - wave: sine
+        gain: 0.28
+        detuneCents: 8
+    ampEnvelope:
+      attack: 0.26
+      decay: 0.45
+      sustain: 0.68
+      release: 0.53
+    lfos:
+      - target: amplitude
+        rateHz: 1.03
+        depth: 0.25
+  kick:
+    version: 1
+    kind: instrument
+    name: "Rubber Contact"
+    gain: 0.77
+    oscillators:
+      - wave: sine
+        gain: 0.9
+    ampEnvelope:
+      attack: 0.002
+      decay: 0.15
+      sustain: 0.06
+      release: 0.083
+    pitchEnvelope:
+      attack: 0
+      decay: 0.034
+      sustain: 0
+      release: 0.025
+      amount: 3000
+  clap:
+    version: 1
+    kind: instrument
+    name: "Dry Contact"
+    gain: 0.68
+    oscillators:
+      - wave: noise
+        gain: 0.8
+    ampEnvelope:
+      attack: 0.003
+      decay: 0.065
+      sustain: 0.1
+      release: 0.06
+    filter:
+      type: bandpass
+      cutoffHz: 2400
+      q: 1.26
+  hat:
+    version: 1
+    kind: instrument
+    name: "Thin Contact"
+    gain: 0.59
+    oscillators:
+      - wave: noise
+    ampEnvelope:
+      attack: 0.001
+      decay: 0.043
+      sustain: 0.07
+      release: 0.026
+    filter:
+      type: highpass
+      cutoffHz: 7600
+      q: 0.78
+tracks:
+  pluck:
+    instrument: pluck
+    gain: 0.54
+    pan: -0.17
+    layer: melody
+    delaySend: 0.42
+  sub:
+    instrument: sub
+    gain: 0.6
+    layer: foundation
+  pad:
+    instrument: pad
+    gain: 0.35
+    pan: 0.21
+    layer: texture
+    delaySend: 0.19
+  kick:
+    instrument: kick
+    gain: 0.67
+    layer: rhythm
+  clap:
+    instrument: clap
+    gain: 0.42
+    pan: -0.18
+    layer: rhythm
+  hat:
+    instrument: hat
+    gain: 0.31
+    pan: 0.32
+    layer: rhythm
+patterns:
+  charge:
+    rows: 32
+    tracks:
+      pad:
+        - "0 A3,C4,E4,F4 29 0.51"
+      pluck:
+        - "11 E5 3 0.54"
+        - "18 F5 3 0.56"
+        - "24 A5 3 0.67"
+        - "30 C5 2 0.49"
+      sub:
+        - "16 D2 7 0.75"
+        - "27 A2 4 0.56"
+      hat:
+        - "12 C5 1 0.48"
+        - "21 C5 1 0.47"
+        - "29 C5 2 0.64"
+  signal:
+    rows: 64
+    tracks:
+      pluck:
+        - "3 A4 4 0.66"
+        - "10 E5 3 0.71"
+        - "17 F5 4 0.72"
+        - "23 A5 3 0.63"
+        - "30 C5 2 0.54"
+        - "35 B4 4 0.7"
+        - "42 F5 3 0.65"
+        - "51 E5 4 0.69"
+        - "59 A4 4 0.59"
+      sub:
+        - "0 D2 6 0.87"
+        - "9 D2 4 0.72"
+        - "15 A2 4 0.71"
+        - "22 D3 3 0.68"
+        - "27 C3 4 0.66"
+        - "32 G2 6 0.87"
+        - "41 G2 4 0.72"
+        - "47 D3 4 0.71"
+        - "54 F2 3 0.68"
+        - "59 E2 4 0.64"
+      pad:
+        - "0 F3,A3,C4,E4 27 0.49"
+        - "32 F3,A3,B3,E4 27 0.47"
+      kick:
+        - "0 D2 2 0.94"
+        - "11 D2 2 0.72"
+        - "16 D2 2 0.88"
+        - "27 D2 2 0.71"
+        - "32 D2 2 0.93"
+        - "43 D2 2 0.7"
+        - "48 D2 2 0.88"
+        - "55 D2 2 0.65"
+      clap:
+        - "8 F4 2 0.83"
+        - "24 F4 2 0.89"
+        - "40 F4 2 0.82"
+        - "56 F4 2 0.9"
+        - "61 F4 1 0.4"
+      hat:
+        - "4 C5 2 0.73"
+        - "7 C5 1 0.42"
+        - "12 C5 1 0.55"
+        - "15 C5 1 0.38"
+        - "20 C5 2 0.71"
+        - "28 C5 1 0.55"
+        - "30 C5 1 0.38"
+        - "36 C5 2 0.74"
+        - "39 C5 1 0.43"
+        - "44 C5 1 0.57"
+        - "52 C5 2 0.73"
+        - "60 C5 1 0.53"
+        - "62 C5 1 0.39"
+  reflected:
+    rows: 64
+    tracks:
+      pluck:
+        - row: 5
+          notes: "D5"
+          length: 10
+          velocity: 0.59
+          effects:
+            arpeggio:
+              stepRows: 2
+              offsets:
+                - 0
+                - 3
+                - 7
+                - 12
+        - "18 G5 4 0.63"
+        - "27 E5 4 0.59"
+        - "37 A4 4 0.64"
+        - "44 C5 3 0.58"
+        - "49 B4 5 0.65"
+        - "58 G4 4 0.66"
+      sub:
+        - "0 F2 9 0.83"
+        - "13 C3 4 0.68"
+        - "22 F2 8 0.79"
+        - "32 E2 9 0.83"
+        - "45 B2 4 0.69"
+        - "54 C3 5 0.71"
+      pad:
+        - "0 A3,C4,D4,G4 29 0.52"
+        - "32 G3,B3,D4,F4 29 0.48"
+      kick:
+        - "0 D2 2 0.92"
+        - "16 D2 2 0.82"
+        - "35 D2 2 0.91"
+        - "48 D2 2 0.84"
+        - "59 D2 2 0.67"
+      clap:
+        - "12 F4 2 0.76"
+        - "24 F4 2 0.86"
+        - "40 F4 2 0.82"
+        - "56 F4 2 0.86"
+      hat:
+        - "6 C5 1 0.6"
+        - "20 C5 2 0.72"
+        - "28 C5 1 0.55"
+        - "36 C5 2 0.69"
+        - "44 C5 1 0.57"
+        - "52 C5 2 0.65"
+        - "59 C5 1 0.48"
+        - "62 C5 1 0.41"
+  falloff:
+    rows: 32
+    tracks:
+      sub:
+        - "0 D2 17 0.8"
+      pad:
+        - "0 A3,C4,E4,F4 25 0.5"
+      pluck:
+        - "3 A4 4 0.59"
+        - "10 E5 3 0.54"
+        - "18 D5 6 0.62"
+      kick:
+        - "0 D2 2 0.93"
+      hat:
+        - "4 C5 2 0.58"
+        - "12 C5 1 0.41"
+sequence:
+  - charge
+  - signal
+  - reflected
+  - signal
+  - falloff
+loop:
+  start: 1
+  end: 4
+delay:
+  timeSeconds: 0.363
+  feedback: 0.31
+  wet: 0.25

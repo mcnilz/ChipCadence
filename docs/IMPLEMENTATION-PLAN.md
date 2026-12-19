@@ -44,11 +44,12 @@ The spectral regression at 48 kHz requires a selected folded harmonic on a high 
 - [x] Browser facade plus plain HTML/CSS/TS player. Load examples and explicitly selected YAML assets/bundles; display diagnostics, title, BPM, position, pattern, play/pause/stop, gain.
 - [x] Use the shared offline renderer for WAV export; document the local Node-built-in HTTP dev server.
 - [x] Compare simulated worklet audio with offline PCM; verify loopback asset serving and WAV worker export.
-- [ ] Run the manual [browser smoke checks](ACCEPTANCE.md#f-browser-player-and-integration) in a browser with an audio device.
+- [x] Run a real headless Chromium smoke for native worklet playback, pause/resume, loop, adaptive controls, WAV download, and selected YAML files.
+- [ ] Run audible playback and the remaining manual [browser matrix](ACCEPTANCE.md#f-browser-player-and-integration).
 
 **Exit:** Play the same chosen YAML song in the browser and render it to WAV through the CLI; no duplicated synth or timing code.
 
-The loopback smoke verified native module and YAML responses. Automated worklet tests cover playback commands and PCM equivalence, and the WAV worker produced a valid stereo PCM16 result. The browser surface was unavailable during verification.
+The loopback smoke verified native module and YAML responses. Automated worklet tests cover playback commands and PCM equivalence. Headless Chrome 159 ran a live AudioWorklet, imported a local YAML song and its selected instruments, and downloaded a 301,714-frame stereo PCM16 WAV. Its audio output was muted.
 
 ## 5. Adaptive game audio
 
@@ -64,13 +65,15 @@ The shared mixer bounds playback to two music sessions of 32 voices each and fou
 
 ## 6. Asset workflow and release-quality diagnostics
 
-- [ ] Complete bundler and canonical YAML output, reparse equivalence and robust resolver limits.
-- [ ] Complete inspect --audio, error codes, help and CLI flags; stable JSON suitable for agents.
-- [ ] Verify file set import and single-file bundle in browser; all supported features documented and every example validates.
-- [ ] Build a useful original demo catalog: chiptune, ambient adventure, electronic, percussion and SFX.
-- [ ] Run the AI usability experiment; improve format reference/examples and diagnostics based on evidence.
+- [x] Complete bundler and canonical YAML output, reparse equivalence and robust resolver limits.
+- [x] Complete inspect --audio, error codes, help and CLI flags; stable JSON suitable for agents.
+- [x] Verify file-set and single-file bundle import in Chromium. The downloaded WAV was byte-identical between both versions.
+- [x] Build an original demo catalog covering chiptune, ambient adventure, electronic, percussion and SFX.
+- [x] Run the AI usability experiment and apply its feedback to the CLI and format reference.
 
 **Exit:** An agent can compose and verify music with files and CLI alone, and the player can load the same result.
+
+In a black-box trial, an agent wrote a 12-bar ambient song with two instruments, chords and an eight-bar loop using the format reference, examples and CLI help. It fixed an invalid pitch from the diagnostic path and line, then validated, inspected and rendered a 62-second two-pass WAV with a peak of 0.264 and no clipped or non-finite samples. The inspector now labels both durations and the format reference explains finite loop playback at the loop definition.
 
 ## 7. Release candidate
 

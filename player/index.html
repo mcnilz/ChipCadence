@@ -19,9 +19,6 @@
       <label class="field" for="example">Example</label>
       <select id="example">
         <option value="">Choose an example</option>
-        <option value="minimal">Porch Lantern</option>
-        <option value="planning">Lantern Harbour</option>
-        <option value="timbres">Lanterns Below the Causeway</option>
       </select>
 
       <div class="file-actions">
@@ -71,9 +68,6 @@
       <label class="field" for="target">Transition to an example</label>
       <select id="target">
         <option value="">Choose a target</option>
-        <option value="minimal">Porch Lantern</option>
-        <option value="planning">Lantern Harbour</option>
-        <option value="timbres">Lanterns Below the Causeway</option>
       </select>
       <label class="field" for="fade-time">Fade in seconds</label>
       <div class="transition-actions">
@@ -81,8 +75,14 @@
         <button id="crossfade" type="button" disabled>Crossfade</button>
       </div>
       <p class="hint" id="transition-status" role="status" hidden></p>
-      <div class="export-row">
-        <button id="play-sfx" type="button" disabled>Play click</button>
+      <label class="field" for="sound-effect">Sound effect</label>
+      <select id="sound-effect">
+        <option value="click">Glass Switch</option>
+        <option value="door">Bakery Latch</option>
+        <option value="alert">Weather Signal</option>
+      </select>
+      <div class="effect-actions">
+        <button id="play-sfx" type="button" disabled>Play effect</button>
         <p id="sfx-status" role="status"></p>
       </div>
     </section>

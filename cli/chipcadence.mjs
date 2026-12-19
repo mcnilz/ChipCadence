@@ -3,16 +3,24 @@ import { constants } from "node:fs";
 import { mkdtemp, open, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { encodeWav16, inspectSong, loadSong, parseYaml, renderSong, validateInstrument } from "chipcadence";
+import { bundleSong, encodeWav16, inspectSong, loadSong, parseYaml, renderSong, validateInstrument } from "chipcadence";
 
 const maxSourceBytes = 256 * 1024;
 const usage = `Usage:
   chipcadence validate <instrument-or-song.yaml> [--json]
-  chipcadence inspect <song.yaml> [--json]
-  chipcadence render <song.yaml> -o <output.wav> [--tail <seconds>] [--sample-rate <44100|48000>] [--json]
+  chipcadence inspect <song.yaml> [--audio [render options]] [--json]
+  chipcadence render <song.yaml> -o <output.wav> [render options] [--json]
+  chipcadence bundle <song.yaml> -o <output.yaml> [--json]
   chipcadence --help
 
-Render defaults to 48000 Hz with a 2 second tail. Exit codes: 0 success, 1 invalid source, 2 usage or I/O error.`;
+Render options:
+  --sample-rate <44100|48000>  Output sample rate (default 48000)
+  --tail <seconds>             Extra time for note releases and echo (default 2)
+  --loops <count>              Play intro, the loop region count times, then outro
+
+Render plays the full sequence once when --loops is omitted. inspect --audio adds peak,
+RMS, clipping, non-finite sample and voice-stealing statistics to the song summary.
+Exit codes: 0 success, 1 invalid source, 2 usage, rendering limit or I/O error.`;
 
 class CommandError extends Error {
   constructor(code, message, file, status = 2) {
@@ -76,7 +84,7 @@ function containsPath(root, candidate) {
   return path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
 
-async function writeWav(output, bytes, inputs) {
+async function writeOutput(output, contents, inputs) {
   const requested = resolve(output);
   const parent = await realpath(dirname(requested));
   const target = join(parent, basename(requested));
@@ -93,8 +101,8 @@ async function writeWav(output, bytes, inputs) {
 
   const staging = await mkdtemp(join(parent, ".chipcadence-"));
   try {
-    const temporary = join(staging, "output.wav");
-    await writeFile(temporary, bytes, { flag: "wx" });
+    const temporary = join(staging, "output");
+    await writeFile(temporary, contents, { flag: "wx" });
     await rename(temporary, target);
   } finally {
     await rm(staging, { recursive: true, force: true });
@@ -103,10 +111,10 @@ async function writeWav(output, bytes, inputs) {
 
 function printInspection(summary) {
   console.log(`${summary.title} · ${summary.bpm} BPM · ${summary.rowsPerBeat} rows/beat`);
-  console.log(`${summary.rows} rows · ${summary.durationSeconds.toFixed(3)} s · ${summary.musicalFrames} frames`);
+  console.log(`Arrangement · ${summary.rows} rows · ${summary.durationSeconds.toFixed(3)} s · ${summary.musicalFrames} frames`);
   console.log(`Patterns: ${summary.patterns.map(({ id, rows }) => `${id} (${rows} rows)`).join(", ")}`);
   console.log(`Sequence: ${summary.sequence.join(", ")}`);
-  console.log(`Tracks: ${summary.tracks.join(", ")}`);
+  console.log(`Tracks: ${summary.tracks.map(id => `${id} (${summary.trackNoteCounts[id]} notes)`).join(", ")}`);
   console.log(`Instruments: ${summary.instruments.join(", ")}`);
   console.log(`Layers: ${summary.layers.join(", ")}`);
   if (summary.loop) console.log(`Loop: sequence [${summary.loop.start}, ${summary.loop.end})`);
@@ -115,12 +123,56 @@ function printInspection(summary) {
 
 function optionsFor(command) {
   const options = { json: { type: "boolean" }, help: { type: "boolean", short: "h" } };
-  if (command === "render") {
-    options.output = { type: "string", short: "o" };
+  if (command === "render" || command === "bundle") options.output = { type: "string", short: "o" };
+  if (command === "inspect") options.audio = { type: "boolean" };
+  if (command === "render" || command === "inspect") {
     options.tail = { type: "string" };
+    options.loops = { type: "string" };
     options["sample-rate"] = { type: "string" };
   }
   return options;
+}
+
+function renderOptions(values) {
+  const sampleRate = values["sample-rate"] ?? "48000";
+  if (sampleRate !== "44100" && sampleRate !== "48000") {
+    throw new CommandError("INVALID_ARGUMENT", "Sample rate must be 44100 or 48000.");
+  }
+  const tailSeconds = Number(values.tail ?? 2);
+  if (values.tail?.trim() === "" || !Number.isFinite(tailSeconds) || tailSeconds < 0) {
+    throw new CommandError("INVALID_ARGUMENT", "Tail must be a nonnegative number of seconds.");
+  }
+  let loops;
+  if (values.loops !== undefined) {
+    loops = Number(values.loops);
+    if (!/^\d+$/.test(values.loops) || !Number.isSafeInteger(loops) || loops < 1) {
+      throw new CommandError("INVALID_ARGUMENT", "Loop count must be a positive whole number.");
+    }
+  }
+  return { sampleRate: Number(sampleRate), tailSeconds, loops };
+}
+
+function render(song, options, file) {
+  if (options.loops !== undefined && song.loop === undefined) {
+    throw new CommandError("INVALID_ARGUMENT", "--loops requires a song with an authored loop region.", file);
+  }
+  try {
+    return renderSong(song, options);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    throw new CommandError("RENDER_FAILED", error.message, file);
+  }
+}
+
+function audioStats(rendered) {
+  const { sampleRate, frames, musicalFrames, peak, rms, clippedSamples, nonFiniteSamples, stolenVoices } = rendered;
+  return { sampleRate, frames, musicalFrames, durationSeconds: frames / sampleRate, peak, rms, clippedSamples, nonFiniteSamples, stolenVoices };
+}
+
+function printAudio(stats) {
+  console.log(`Rendered audio · ${stats.durationSeconds.toFixed(3)} s · ${stats.frames} stereo frames · ${stats.sampleRate} Hz`);
+  console.log(`Peak ${stats.peak.toFixed(5)} · RMS ${stats.rms.toFixed(5)}`);
+  console.log(`${stats.clippedSamples} clipped samples · ${stats.nonFiniteSamples} non-finite samples · ${stats.stolenVoices} stolen voices`);
 }
 
 async function main(args) {
@@ -133,8 +185,8 @@ async function main(args) {
 
   let file;
   try {
-    if (!["validate", "inspect", "render"].includes(command)) {
-      throw new CommandError("INVALID_ARGUMENT", "Expected validate, inspect or render. See --help.");
+    if (!["validate", "inspect", "render", "bundle"].includes(command)) {
+      throw new CommandError("INVALID_ARGUMENT", "Expected validate, inspect, render or bundle. See --help.");
     }
     let options;
     try {
@@ -151,17 +203,14 @@ async function main(args) {
       throw new CommandError("INVALID_ARGUMENT", "Expected one input file. See --help.");
     }
 
-    const sampleRate = values["sample-rate"] ?? "48000";
-    const tailSeconds = Number(values.tail ?? 2);
-    if (command === "render") {
-      if (!values.output) throw new CommandError("INVALID_ARGUMENT", "Render requires -o <output.wav>.");
-      if (sampleRate !== "44100" && sampleRate !== "48000") {
-        throw new CommandError("INVALID_ARGUMENT", "Sample rate must be 44100 or 48000.");
-      }
-      if (values.tail?.trim() === "" || !Number.isFinite(tailSeconds) || tailSeconds < 0) {
-        throw new CommandError("INVALID_ARGUMENT", "Tail must be a nonnegative number of seconds.");
-      }
+    if ((command === "render" || command === "bundle") && !values.output) {
+      const extension = command === "render" ? "wav" : "yaml";
+      throw new CommandError("INVALID_ARGUMENT", `${command} requires -o <output.${extension}>.`);
     }
+    if (command === "inspect" && !values.audio && [values.tail, values.loops, values["sample-rate"]].some(value => value !== undefined)) {
+      throw new CommandError("INVALID_ARGUMENT", "Inspect render options require --audio.");
+    }
+    const playbackOptions = command === "render" || values.audio ? renderOptions(values) : undefined;
 
     file = positionals[0];
     const songPath = await realpath(file);
@@ -193,27 +242,41 @@ async function main(args) {
       return emitDiagnostics([], json, 0);
     }
     if (command === "inspect") {
-      const summary = inspectSong(song);
-      if (json) console.log(JSON.stringify(summary));
-      else printInspection(summary);
+      const summary = inspectSong(song, playbackOptions?.sampleRate);
+      const audio = playbackOptions === undefined ? undefined : audioStats(render(song, playbackOptions, file));
+      if (json) console.log(JSON.stringify({ ...summary, audio }));
+      else {
+        printInspection(summary);
+        if (audio) printAudio(audio);
+      }
       return 0;
     }
 
-    let rendered;
-    try {
-      rendered = renderSong(song, { sampleRate: Number(sampleRate), tailSeconds });
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-      throw new CommandError("RENDER_FAILED", error.message, file);
-    }
-    const { sampleRate: rate, frames, musicalFrames, left, right, peak, clippedSamples } = rendered;
     const output = values.output;
+    if (command === "bundle") {
+      let yaml;
+      try {
+        yaml = bundleSong(song);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        throw new CommandError("BUNDLE_FAILED", error.message, file);
+      }
+      file = output;
+      await writeOutput(output, yaml, inputs);
+      if (json) console.log(JSON.stringify({ output }));
+      else console.log(`Bundled ${song.title} to ${output}`);
+      return 0;
+    }
+
+    const rendered = render(song, playbackOptions, file);
+    const stats = audioStats(rendered);
     file = output;
-    await writeWav(output, encodeWav16(rate, left, right), inputs);
+    await writeOutput(output, encodeWav16(stats.sampleRate, rendered.left, rendered.right), inputs);
     if (json) {
-      console.log(JSON.stringify({ output, sampleRate: rate, frames, musicalFrames, peak, clippedSamples }));
+      console.log(JSON.stringify({ output, ...stats }));
     } else {
-      console.log(`${output} · ${frames} frames · stereo PCM16 · ${rate} Hz · ${clippedSamples} clipped samples`);
+      console.log(`${output} · PCM16 WAV`);
+      printAudio(stats);
     }
     return 0;
   } catch (error) {
