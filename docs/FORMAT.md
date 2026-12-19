@@ -1,6 +1,6 @@
-# ChipCadence format v1 — proposed normative grammar
+# ChipCadence format v1
 
-This reference is the format implementation contract. The [minimal song](../examples/minimal/song.yaml) exercises the YAML-to-WAV path. The [planning song](../examples/planning/song.yaml) and [instrument showcase](../examples/timbres/song.yaml) demonstrate expressive patches and tracker effects. Both browser and CLI must accept the same syntax. Finalize any changes together with tests and all examples before releasing format v1.
+The [minimal song](../examples/minimal/song.yaml) exercises the YAML-to-WAV path. The [retro song](../examples/planning/song.yaml) and [instrument showcase](../examples/timbres/song.yaml) demonstrate expressive patches and tracker effects. Browser and CLI use the same format validator.
 
 ## 1. Restricted YAML profile
 
@@ -20,7 +20,7 @@ Map keys match `[A-Za-z][A-Za-z0-9_-]*`. Reject duplicates and reserved prototyp
 
 Use context-aware tokenization for comments and quotes; `"C#4"` is a note, not a comment. Decimal numbers must round-trip through the JavaScript number representation, and integers must be safe integers. Return diagnostics with 1-based line and column when available. Model-path diagnostics (for example `patterns.intro.tracks.lead[0]`) accompany semantic failures. Reject unknown keys at every schema level. Require explicit version on each standalone document.
 
-Initial safety bounds (proposed): 256 KiB per source, 4 MiB total loaded source, nesting <= 16, <= 64 tracks, <= 128 instruments, <= 256 patterns, <= 1024 sequence entries, <= 100,000 authored events, <= 10 minutes rendered output by default. Allow bounded configurable limits when measured needs justify it. Check expanded sequences and render length before allocating. Never use eval, dynamic code generation or implicit network loading.
+The format accepts up to 256 KiB per source and 4 MiB of loaded source, nesting of 16 levels, 64 tracks, 128 instruments, 256 patterns, 1,024 sequence entries and 100,000 authored events. Offline output is limited to ten minutes including its tail and 1,000,000 expanded pitches. These limits are checked before allocating render buffers. Asset loading uses the resolver supplied by the host.
 
 ## 2. Shared conventions
 

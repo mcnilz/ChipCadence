@@ -83,6 +83,7 @@ function makeRenderer(
   const layerMixes = [...layers.values()];
   const delay = song.delay === undefined ? undefined : new StereoDelay(song.delay, sampleRate);
   const cursor = compiled.createCursor();
+  const endRampFrames = Math.min(tailFrames, fadeFrames(0, sampleRate));
   let musicalEnd = cursor.musicalEndFrame ?? Infinity;
   let rampEnd = 0;
   let frame = 0;
@@ -115,8 +116,11 @@ function makeRenderer(
     }
     pool.mix(frame);
     delay?.mix(pool.sendLeft, pool.sendRight);
-    leftSample = (pool.left + (delay?.wetLeft ?? 0)) * song.gain;
-    rightSample = (pool.right + (delay?.wetRight ?? 0)) * song.gain;
+    const remaining = musicalEnd + tailFrames - frame;
+    const endGain = remaining <= endRampFrames ? (remaining - 1) / endRampFrames : 1;
+    const gain = song.gain * endGain;
+    leftSample = (pool.left + (delay?.wetLeft ?? 0)) * gain;
+    rightSample = (pool.right + (delay?.wetRight ?? 0)) * gain;
     frame++;
   }
 

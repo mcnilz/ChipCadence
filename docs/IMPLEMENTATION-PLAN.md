@@ -77,18 +77,11 @@ In a black-box trial, an agent wrote a 12-bar ambient song with two instruments,
 
 ## 7. Release candidate
 
-- [ ] Run full automated suite and dependency audit; fix defects and document limitations.
-- [ ] Measure reference DSP load, crossfade/SFX load and loop soak; tune safe defaults against evidence.
-- [ ] Perform browser matrix/manual listening checks, explicitly note unverified browsers/devices, document integration and build/test/use instructions for Windows PowerShell.
-- [ ] Finalize format v1, public API documentation, stable package entry points, repository README, MIT license and release checklist. Include no third-party assets without explicit provenance.
-- [ ] Prepare local release artifacts; publication/deployment is a separate user decision.
+- [x] Run full automated suite and dependency audit, fix defects, and document limitations.
+- [x] Measure reference DSP load, crossfade/SFX load and a 10-minute loop soak. Record the results in [local release verification](RELEASE.md).
+- [x] Verify Chromium headless and document standalone integration and Windows PowerShell usage.
+- [ ] Complete the manual listening checks and remaining browser and device matrix.
+- [x] Document format v1, typed public APIs, package entry points, MIT license and the release checklist. All demo assets are original.
+- [x] Prepare and smoke-test the local npm tarball through its public entries and CLI shim.
 
 **Exit:** A documented, dependency-free library ready for integration into games. No full tracker editor was built.
-
-## Open engineering decisions (not product blockers)
-
-- Choose the band-limited oscillator/filter algorithms from measured quality and simplicity. Keep tests focused on audible/correct interfaces rather than freezing internal math unnecessarily.
-- Confirm supported Node/current TypeScript versions at setup using official documentation and lockfile; no extra type definitions package.
-- Pick exact worklet module path and browser facade signatures based on the first integration smoke. No bundler.
-- Confirm voice/default mix/headroom and performance limits through reference measurements before 1.0; do not weaken safety bounds silently.
-- Decide whether optional view-only visualization is useful after the player works. A graphical authoring editor remains out of scope.

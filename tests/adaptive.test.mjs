@@ -102,3 +102,19 @@ test("SFX is bounded and keeps advancing after a music stop", () => {
   assert.throws(() => mixer.playSfx(cue), /disposed/);
   assert.ok(block(mixer, 32).right.every((sample) => sample === 0));
 });
+
+test("a sustained release fades to zero before the device tail is disposed", () => {
+  const score = song();
+  const longRelease = { ...instrument, ampEnvelope: { ...instrument.ampEnvelope, release: 5 } };
+  const sustained = { ...score, sequence: ["intro"], loop: undefined, instruments: { tone: longRelease } };
+  const mixer = createAudioMixer({ sampleRate });
+  mixer.load(sustained);
+  mixer.play();
+  const tailEnd = 120_000;
+  const previous = block(mixer, tailEnd - 250);
+  const last = block(mixer, 260).left;
+  assert.ok(previous.left.subarray(-128).some((sample) => Math.abs(sample) > 0.1));
+  assert.ok(last.subarray(230).every((sample) => Math.abs(sample) < 0.02));
+  assert.ok(last.subarray(249).every((sample) => sample === 0));
+  assert.equal(mixer.state.status, "ended");
+});

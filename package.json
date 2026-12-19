@@ -12,6 +12,17 @@
   "bin": {
     "chipcadence": "./cli/chipcadence.mjs"
   },
+  "files": [
+    "dist/",
+    "cli/chipcadence.mjs",
+    "docs/",
+    "examples/",
+    "player/index.html",
+    "player/player.css",
+    "player/build/",
+    "scripts/benchmark.mjs",
+    "scripts/serve.mjs"
+  ],
   "engines": {
     "node": "^22.0.0 || ^24.0.0 || ^26.0.0"
   },

@@ -1,6 +1,6 @@
 # Continuing implementation with Codex
 
-The first slice is implemented. Use the [README](README.md) to build, test, render and listen to the demo. The [implementation plan](docs/IMPLEMENTATION-PLAN.md) tracks verification and the next milestone. Review the first slice before starting the YAML-to-WAV path.
+Use the [README](README.md) to build, test, render and run the browser player. The [implementation plan](docs/IMPLEMENTATION-PLAN.md) tracks the milestones and remaining verification.
 
 ## Original bootstrap instructions
 
