@@ -1,0 +1,65 @@
+version: 1
+kind: song
+title: "Lantern Harbour"
+bpm: 112
+rowsPerBeat: 4
+seed: 42
+gain: 0.65
+instruments:
+  lead: instruments/lead.yaml
+  bass: instruments/bass.yaml
+tracks:
+  bass:
+    instrument: bass
+    gain: 0.46
+    layer: base
+  lead:
+    instrument: lead
+    gain: 0.45
+    pan: 0.15
+    layer: melody
+    delaySend: 0.18
+patterns:
+  phrase:
+    rows: 16
+    tracks:
+      bass:
+        - "0 D3 4 0.8"
+        - "4 A2 4 0.7"
+        - "8 F3 4 0.8"
+        - "12 A2 4 0.7"
+      lead:
+        - "0 F4 2 0.7"
+        - "3 A4 3 0.65"
+        - row: 8
+          notes: "D4,A4"
+          length: 3
+          velocity: 0.6
+          effects:
+            vibrato:
+              rateHz: 4.5
+              depthCents: 10
+        - "12 G4 3"
+  answer:
+    rows: 16
+    tracks:
+      bass:
+        - "0 C3 4"
+        - "4 G2 4"
+        - "8 D3 4"
+        - "12 A2 4"
+      lead:
+        - "0 E4 3"
+        - "4 G4 2"
+        - "8 F4 3"
+        - "12 D4 4"
+sequence:
+  - phrase
+  - answer
+loop:
+  start: 0
+  end: 2
+delay:
+  timeSeconds: 0.268
+  feedback: 0.24
+  wet: 0.3

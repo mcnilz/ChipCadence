@@ -1,0 +1,23 @@
+version: 1
+kind: instrument
+name: "Soft pulse lead"
+oscillators:
+  - wave: pulse
+    gain: 0.55
+    pulseWidth: 0.32
+  - wave: triangle
+    gain: 0.25
+    detuneCents: 7
+ampEnvelope:
+  attack: 0.015
+  decay: 0.09
+  sustain: 0.65
+  release: 0.12
+filter:
+  type: lowpass
+  cutoffHz: 2800
+  q: 0.8
+lfos:
+  - target: pitchCents
+    rateHz: 5
+    depth: 12
