@@ -24,12 +24,26 @@ const progress = element<HTMLProgressElement>("progress");
 const play = element<HTMLButtonElement>("play");
 const pause = element<HTMLButtonElement>("pause");
 const stop = element<HTMLButtonElement>("stop");
+const loop = element<HTMLInputElement>("loop");
 const gain = element<HTMLInputElement>("gain");
 const gainValue = element<HTMLOutputElement>("gain-value");
+const musicGain = element<HTMLInputElement>("music-gain");
+const sfxGain = element<HTMLInputElement>("sfx-gain");
 const download = element<HTMLButtonElement>("download");
 const exportStatus = element("export-status");
 const diagnostics = element("diagnostics");
 const diagnosticsList = element("diagnostics-list");
+const target = element<HTMLSelectElement>("target");
+const crossfade = element<HTMLButtonElement>("crossfade");
+const fadeTime = element<HTMLInputElement>("fade-time");
+const transitionStatus = element("transition-status");
+const playSfx = element<HTMLButtonElement>("play-sfx");
+const sfxStatus = element("sfx-status");
+const songMix = element("song-mix");
+const solo = element<HTMLSelectElement>("solo");
+const layers = element("layers");
+const tracks = element("tracks");
+const voiceWarning = element("voice-warning");
 
 const sourceLimit = 256 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -55,7 +69,12 @@ let song: ResolvedSong | undefined;
 let lastState: PlayerState | undefined;
 let playPending = false;
 let exportPending = false;
+let fadePending = false;
+let sfxPending = false;
 let loadRevision = 0;
+let targetRevision = 0;
+let targetSong: ResolvedSong | undefined;
+let clickEffect: ResolvedSong | undefined;
 let selection = new Map<string, File>();
 let duration = 0;
 let firstPattern = "";
@@ -90,6 +109,9 @@ function updateControls(): void {
   pause.disabled = !song || !playing;
   stop.disabled = !song || (!playing && !playPending && lastState?.status !== "paused" && lastState?.status !== "ended");
   download.disabled = !song || exportPending;
+  loop.disabled = !song?.loop;
+  crossfade.disabled = !targetSong || fadePending || lastState?.crossfading === true;
+  playSfx.disabled = !clickEffect || sfxPending;
 }
 
 function setPosition(state?: PlayerState): void {
@@ -97,15 +119,107 @@ function setPosition(state?: PlayerState): void {
   const length = state && state.sampleRate > 0 && state.musicalFrames > 0
     ? state.musicalFrames / state.sampleRate : duration;
   pattern.textContent = state?.pattern ?? (firstPattern || "—");
-  position.textContent = song ? `${time(elapsed)} / ${time(length)}` : "—";
+  const beyondNominal = state?.looping || elapsed > length;
+  position.textContent = !song ? "—" : beyondNominal ? `${time(elapsed)} elapsed` : `${time(elapsed)} / ${time(length)}`;
+  progress.hidden = Boolean(beyondNominal);
   progress.value = length > 0 ? Math.min(1, elapsed / length) : 0;
 }
 
 function showPlayerState(state: PlayerState): void {
-  if (!song) return;
+  if (song && lastState?.status !== state.status && (state.status === "stopped" || state.status === "ended")) {
+    resetMixControls();
+  }
   lastState = state;
-  status.textContent = statusMessages[state.status];
-  setPosition(state);
+  if (song) {
+    status.textContent = statusMessages[state.status];
+    loop.checked = state.looping;
+    setPosition(state);
+  }
+  if (clickEffect) {
+    sfxStatus.textContent = state.activeSfx > 0 ? `Active sound effects: ${state.activeSfx}` : "";
+  }
+  if (state.stolenVoices > 0) {
+    voiceWarning.hidden = false;
+    voiceWarning.textContent = `Voice limit reached · ${state.stolenVoices} stolen voices`;
+  }
+  if (state.crossfading) setTransitionStatus("Crossfading…");
+  else if (!fadePending && transitionStatus.textContent === "Crossfading…") setTransitionStatus("");
+  updateControls();
+}
+
+function setTransitionStatus(message: string): void {
+  transitionStatus.textContent = message;
+  transitionStatus.hidden = message === "";
+}
+
+function channelControl(id: string, label: string, apply: (value: number) => void, canMute: boolean): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "mix-channel";
+  const name = document.createElement("label");
+  name.htmlFor = id;
+  name.textContent = label;
+  const sliderRow = document.createElement("div");
+  sliderRow.className = "gain-row";
+  const input = document.createElement("input");
+  input.id = id;
+  input.type = "range";
+  input.min = "0";
+  input.max = "1";
+  input.step = "0.01";
+  input.value = "1";
+  const value = document.createElement("output");
+  value.htmlFor.add(id);
+  value.value = "100%";
+  sliderRow.append(input, value);
+  row.append(name, sliderRow);
+  const mute = canMute ? document.createElement("button") : undefined;
+  const rampGain = () => apply(mute?.getAttribute("aria-pressed") === "true" ? 0 : input.valueAsNumber);
+  input.addEventListener("input", () => {
+    value.value = `${Math.round(input.valueAsNumber * 100)}%`;
+    rampGain();
+  });
+  if (mute) {
+    mute.type = "button";
+    mute.textContent = "Mute";
+    mute.setAttribute("aria-pressed", "false");
+    mute.setAttribute("aria-label", `Mute ${label}`);
+    mute.addEventListener("click", () => {
+      const muted = mute.getAttribute("aria-pressed") !== "true";
+      mute.setAttribute("aria-pressed", String(muted));
+      mute.textContent = muted ? "Muted" : "Mute";
+      rampGain();
+    });
+    row.append(mute);
+  }
+  return row;
+}
+
+function resetMixControls(): void {
+  solo.value = "";
+  for (const range of songMix.querySelectorAll("input")) range.value = "1";
+  for (const output of songMix.querySelectorAll("output")) output.value = "100%";
+  for (const mute of layers.querySelectorAll("button")) {
+    mute.setAttribute("aria-pressed", "false");
+    mute.textContent = "Mute";
+  }
+}
+
+function showSong(next: ResolvedSong): void {
+  const summary = inspectSong(next);
+  song = next;
+  duration = summary.durationSeconds;
+  firstPattern = summary.sequence[0];
+  title.textContent = song.title;
+  status.textContent = "Ready to play.";
+  tempo.textContent = `${song.bpm} BPM`;
+  solo.replaceChildren(new Option("All layers", ""), ...summary.layers.map(id => new Option(id, id)));
+  layers.replaceChildren(...summary.layers.map(id =>
+    channelControl(`layer-${id}`, id, value => getPlayer().setLayerGain(id, value), true)));
+  tracks.replaceChildren(...summary.tracks.map(id =>
+    channelControl(`track-${id}`, id, value => getPlayer().setTrackGain(id, value), false)));
+  songMix.hidden = false;
+  loop.checked = false;
+  setPosition();
   updateControls();
 }
 
@@ -116,6 +230,8 @@ function startLoad(message: string): number {
   duration = 0;
   firstPattern = "";
   player?.stop();
+  songMix.hidden = true;
+  loop.checked = false;
   title.textContent = "No song loaded";
   status.textContent = message;
   tempo.textContent = "—";
@@ -136,16 +252,8 @@ async function load(file: string, read: () => Promise<string>, resolveInstrument
       showDiagnostics(result.diagnostics);
       return;
     }
-    const summary = inspectSong(result.value);
-    song = result.value;
-    duration = summary.durationSeconds;
-    firstPattern = summary.sequence[0];
-    player?.load(song);
-    title.textContent = song.title;
-    status.textContent = "Ready to play.";
-    tempo.textContent = `${song.bpm} BPM`;
-    setPosition();
-    updateControls();
+    showSong(result.value);
+    player?.load(result.value);
   } catch (error) {
     if (revision !== loadRevision) return;
     song = undefined;
@@ -183,6 +291,96 @@ function chooseExample(): void {
   const url = new URL(path, exampleRoot);
   const root = new URL("./", url);
   void load(path, () => readExample(url, root), instrument => readExample(new URL(instrument, root), root));
+}
+
+async function loadControlledSong(path: string) {
+  const url = new URL(path, exampleRoot);
+  const root = new URL("./", url);
+  return loadSong(await readExample(url, root), instrument => readExample(new URL(instrument, root), root), path);
+}
+
+async function chooseTarget(): Promise<void> {
+  const revision = ++targetRevision;
+  const path = examplePaths.get(target.value);
+  targetSong = undefined;
+  updateControls();
+  setTransitionStatus(path ? "Loading target…" : "");
+  if (!path) return;
+  try {
+    const result = await loadControlledSong(path);
+    if (revision !== targetRevision) return;
+    if (!result.ok) {
+      showDiagnostics(result.diagnostics);
+      setTransitionStatus("Could not load target.");
+      return;
+    }
+    targetSong = result.value;
+    setTransitionStatus("");
+    updateControls();
+  } catch (error) {
+    if (revision !== targetRevision) return;
+    showError("SOURCE_READ_FAILED", error, path);
+    setTransitionStatus("Could not load target.");
+  }
+}
+
+async function startCrossfade(): Promise<void> {
+  if (!targetSong || fadePending || !fadeTime.reportValidity()) return;
+  const next = targetSong;
+  const targetId = target.value;
+  const revision = loadRevision;
+  fadePending = true;
+  setTransitionStatus("Starting transition…");
+  updateControls();
+  showDiagnostics([]);
+  try {
+    const active = getPlayer();
+    await active.crossfade(next, fadeTime.valueAsNumber);
+    if (revision !== loadRevision) return;
+    showSong(next);
+    examples.value = targetId;
+    songChoice.hidden = true;
+    showPlayerState(active.state);
+    setTransitionStatus(active.state.crossfading ? "Crossfading…" : "");
+  } catch (error) {
+    setTransitionStatus("Could not start transition.");
+    showError("CROSSFADE_FAILED", error);
+  } finally {
+    fadePending = false;
+    updateControls();
+  }
+}
+
+async function prepareSfx(): Promise<void> {
+  const path = "sfx/click.yaml";
+  try {
+    const result = await loadControlledSong(path);
+    if (result.ok) {
+      clickEffect = result.value;
+      updateControls();
+    } else {
+      sfxStatus.textContent = "Click effect is unavailable.";
+      showDiagnostics(result.diagnostics);
+    }
+  } catch (error) {
+    sfxStatus.textContent = "Click effect is unavailable.";
+    showError("SOURCE_READ_FAILED", error, path);
+  }
+}
+
+async function triggerSfx(): Promise<void> {
+  if (!clickEffect || sfxPending) return;
+  sfxPending = true;
+  showDiagnostics([]);
+  updateControls();
+  try {
+    await getPlayer().playSfx(clickEffect);
+  } catch (error) {
+    showError("SFX_PLAYBACK_FAILED", error);
+  } finally {
+    sfxPending = false;
+    updateControls();
+  }
 }
 
 function loadSelectedSong(): void {
@@ -242,15 +440,7 @@ async function playSong(): Promise<void> {
   showDiagnostics([]);
   status.textContent = "Starting audio…";
   try {
-    if (!player) {
-      player = createPlayer({
-        onState: showPlayerState,
-        onDiagnostic: diagnostic => showDiagnostics([diagnostic]),
-      });
-      player.setGain(gain.valueAsNumber);
-      player.load(song);
-    }
-    await player.play();
+    await getPlayer().play();
   } catch (error) {
     if (revision === loadRevision) {
       status.textContent = "Playback failed.";
@@ -260,6 +450,24 @@ async function playSong(): Promise<void> {
     playPending = false;
     updateControls();
   }
+}
+
+function getPlayer(): BrowserPlayer {
+  if (!player) {
+    player = createPlayer({
+      onState: showPlayerState,
+      onDiagnostic: diagnostic => showDiagnostics([diagnostic]),
+    });
+    player.setGain(gain.valueAsNumber);
+    player.setMusicGain(musicGain.valueAsNumber);
+    player.setSfxGain(sfxGain.valueAsNumber);
+    if (song) {
+      const looping = loop.checked;
+      player.load(song);
+      if (looping) player.setLoop(true);
+    }
+  }
+  return player;
 }
 
 function finishExport(): void {
@@ -307,6 +515,9 @@ function exportWav(): void {
 }
 
 examples.addEventListener("change", chooseExample);
+target.addEventListener("change", () => void chooseTarget());
+crossfade.addEventListener("click", () => void startCrossfade());
+playSfx.addEventListener("click", () => void triggerSfx());
 localSong.addEventListener("change", loadSelectedSong);
 element("open-files").addEventListener("click", () => files.click());
 const openFolder = element<HTMLButtonElement>("open-folder");
@@ -317,12 +528,28 @@ folder.addEventListener("change", () => chooseLocal(folder));
 play.addEventListener("click", () => void playSong());
 pause.addEventListener("click", () => player?.pause());
 stop.addEventListener("click", () => player?.stop());
+loop.addEventListener("change", () => {
+  const enabled = loop.checked;
+  getPlayer().setLoop(enabled);
+});
+solo.addEventListener("change", () => getPlayer().setSolo(solo.value || null));
 gain.addEventListener("input", () => {
   const value = gain.valueAsNumber;
   gainValue.value = `${Math.round(value * 100)}%`;
   player?.setGain(value);
 });
+musicGain.addEventListener("input", () => {
+  const value = musicGain.valueAsNumber;
+  element<HTMLOutputElement>("music-gain-value").value = `${Math.round(value * 100)}%`;
+  player?.setMusicGain(value);
+});
+sfxGain.addEventListener("input", () => {
+  const value = sfxGain.valueAsNumber;
+  element<HTMLOutputElement>("sfx-gain-value").value = `${Math.round(value * 100)}%`;
+  player?.setSfxGain(value);
+});
 download.addEventListener("click", exportWav);
 window.addEventListener("pagehide", event => {
   if (!event.persisted) void player?.dispose();
 });
+void prepareSfx();

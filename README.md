@@ -30,6 +30,8 @@ After building, run `npm.cmd run serve` and open [the reference player](http://l
 
 An application can import `createPlayer` from `chipcadence/browser` or from the emitted `dist/browser/index.js`. Pass `{ workletUrl }` if your host serves the worklet at a separate location. Serve these native modules from localhost or HTTPS. Call `player.load(song)` with a resolved song, call `player.play()` from a button handler, and call `player.dispose()` when removing the player.
 
+The player can loop a marked region, mute or solo layers, crossfade to an example and trigger a sound effect over the music. Music and SFX have independent gain controls. The [standalone integration example](http://localhost:4173/examples/integration/index.html) uses the same public API as a game. For a finite loop render from code, pass `{ loops: 3 }` to `renderSong`. It plays the intro once, repeats the region three times and plays the outro once.
+
 ## Use the synth directly
 
 The built entry point is `dist/index.js`. It uses native ES modules and standard JavaScript APIs.

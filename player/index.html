@@ -54,8 +54,9 @@
         <button id="pause" type="button" disabled>Pause</button>
         <button id="stop" type="button" disabled>Stop</button>
       </div>
+      <label class="loop-option"><input id="loop" type="checkbox" disabled> Loop region</label>
       <div class="gain-row">
-        <label for="gain">Gain</label>
+        <label for="gain">Master gain</label>
         <input id="gain" type="range" min="0" max="1" step="0.01" value="0.7">
         <output id="gain-value" for="gain">70%</output>
       </div>
@@ -63,6 +64,50 @@
         <button id="download" type="button" disabled>Download WAV</button>
         <p id="export-status" role="status"></p>
       </div>
+    </section>
+
+    <section class="card scene" aria-labelledby="scene-title">
+      <h2 id="scene-title">Crossfade and effects</h2>
+      <label class="field" for="target">Transition to an example</label>
+      <select id="target">
+        <option value="">Choose a target</option>
+        <option value="minimal">Porch Lantern</option>
+        <option value="planning">Lantern Harbour</option>
+        <option value="timbres">Lanterns Below the Causeway</option>
+      </select>
+      <label class="field" for="fade-time">Fade in seconds</label>
+      <div class="transition-actions">
+        <input id="fade-time" type="number" min="0" max="30" step="0.1" value="1.5" required>
+        <button id="crossfade" type="button" disabled>Crossfade</button>
+      </div>
+      <p class="hint" id="transition-status" role="status" hidden></p>
+      <div class="export-row">
+        <button id="play-sfx" type="button" disabled>Play click</button>
+        <p id="sfx-status" role="status"></p>
+      </div>
+    </section>
+
+    <section class="card mix" aria-labelledby="mix-title">
+      <h2 id="mix-title">Mix</h2>
+      <div class="gain-row bus-gain">
+        <label for="music-gain">Music gain</label>
+        <input id="music-gain" type="range" min="0" max="1" step="0.01" value="1">
+        <output id="music-gain-value" for="music-gain">100%</output>
+      </div>
+      <div class="gain-row bus-gain">
+        <label for="sfx-gain">Effects gain</label>
+        <input id="sfx-gain" type="range" min="0" max="1" step="0.01" value="1">
+        <output id="sfx-gain-value" for="sfx-gain">100%</output>
+      </div>
+      <div id="song-mix" hidden>
+        <h3>Layers</h3>
+        <label class="field" for="solo">Solo layer</label>
+        <select id="solo"></select>
+        <div id="layers"></div>
+        <h3>Tracks</h3>
+        <div id="tracks"></div>
+      </div>
+      <p class="hint" id="voice-warning" role="status" hidden></p>
     </section>
 
     <section id="diagnostics" class="card diagnostics" aria-labelledby="diagnostics-title" aria-live="polite" hidden>

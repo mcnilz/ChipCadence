@@ -6,6 +6,7 @@ export interface RenderOptions {
   readonly sampleRate?: number;
   readonly tailSeconds?: number;
   readonly maxVoices?: number;
+  readonly loops?: number;
 }
 
 export interface RenderedSong {
@@ -25,7 +26,7 @@ const maxDurationSeconds = 600;
 const maxRenderedNotes = 1_000_000;
 
 export function renderSong(
-  song: ResolvedSong, { sampleRate = 48_000, tailSeconds = 2, maxVoices }: RenderOptions = {},
+  song: ResolvedSong, { sampleRate = 48_000, tailSeconds = 2, maxVoices, loops }: RenderOptions = {},
 ): RenderedSong {
   if (sampleRate !== 44_100 && sampleRate !== 48_000) {
     throw new RangeError("sampleRate must be 44100 or 48000.");
@@ -33,7 +34,7 @@ export function renderSong(
   if (!Number.isFinite(tailSeconds) || tailSeconds < 0 || tailSeconds > maxDurationSeconds) {
     throw new RangeError("tailSeconds must be finite and between 0 and 600.");
   }
-  const compiled = compileSong(song, sampleRate);
+  const compiled = compileSong(song, sampleRate, loops);
   const { musicalFrames, noteCount } = compiled;
   const frames = musicalFrames + Math.round(tailSeconds * sampleRate);
   if (frames > maxDurationSeconds * sampleRate || noteCount > maxRenderedNotes) {

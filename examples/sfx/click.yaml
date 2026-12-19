@@ -1,0 +1,40 @@
+version: 1
+kind: song
+title: "Glass Switch"
+bpm: 150
+rowsPerBeat: 16
+seed: 63
+gain: 0.65
+instruments:
+  switch:
+    version: 1
+    kind: instrument
+    name: "Glass Switch"
+    oscillators:
+      - wave: triangle
+        gain: 0.7
+      - wave: noise
+        gain: 0.13
+    ampEnvelope:
+      attack: 0.001
+      decay: 0.041
+      sustain: 0
+      release: 0.019
+    pitchEnvelope:
+      attack: 0
+      decay: 0.019
+      sustain: 0
+      release: 0
+      amount: 1100
+tracks:
+  switch:
+    instrument: switch
+    gain: 0.8
+patterns:
+  click:
+    rows: 4
+    tracks:
+      switch:
+        - "0 C6 1 0.8"
+sequence:
+  - click

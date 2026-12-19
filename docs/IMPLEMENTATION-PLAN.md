@@ -52,11 +52,13 @@ The loopback smoke verified native module and YAML responses. Automated worklet 
 
 ## 5. Adaptive game audio
 
-- [ ] Continuous loop-region transport with intro/outro and correct finite offline loop rendering.
-- [ ] Music sessions with bounded crossfade, track/layer gain ramps, mute/solo without clock movement.
-- [ ] Independently controlled SFX playback and safe lifecycle/disposal.
-- [ ] Add player controls/demo to exercise loops, mix, crossfade and SFX. Provide a tiny standalone integration example using public exports.
-- [ ] Tests for seams, drift, crossfade, layer phase alignment, SFX independence, saturation and state cleanup.
+- [x] Continuous loop-region transport with intro/outro and correct finite offline loop rendering.
+- [x] Music sessions with bounded crossfade, track/layer gain ramps, mute/solo without clock movement.
+- [x] Independently controlled SFX playback and safe lifecycle/disposal.
+- [x] Add player controls/demo to exercise loops, mix, crossfade and SFX. Provide a tiny standalone integration example using public exports.
+- [x] Tests for seams, drift, crossfade, layer phase alignment, SFX independence, saturation and state cleanup.
+
+The shared mixer bounds playback to two music sessions of 32 voices each and four SFX sessions of eight voices each. A new crossfade waits for the current transition to finish. Loop toggles apply at the next loop boundary. Turn loop off to exit through the outro.
 
 **Exit:** Demonstrate game music transitions and SFX without interrupting musical timing.
 
