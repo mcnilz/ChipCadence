@@ -1,0 +1,24 @@
+version: 1
+kind: song
+title: "Porch Lantern"
+bpm: 120
+rowsPerBeat: 4
+instruments:
+  tone: instruments/sine.yaml
+tracks:
+  melody:
+    instrument: tone
+    pan: -0.15
+    gain: 0.65
+patterns:
+  phrase:
+    rows: 16
+    tracks:
+      melody:
+        - "0 C4,E4 4 0.7"
+        - "4 G4 4"
+        - "9 D4 3 0.65"
+        - "12 A4 4"
+sequence:
+  - phrase
+  - phrase

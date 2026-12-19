@@ -1,3 +1,11 @@
 export { createSynth } from "./synth.js";
 export type { AmplitudeEnvelope, ScheduledNote, Synth, SynthOptions } from "./synth.js";
 export { encodeWav16 } from "./wav.js";
+export { parseYaml } from "./format/yaml.js";
+export type { Diagnostic, Result, SourceLocation } from "./format/yaml.js";
+export { loadSong, validateInstrument, validateSong } from "./format/validate.js";
+export type { AssetResolver, Instrument, NoteEvent, Pattern, ResolvedSong, Song, Track } from "./format/model.js";
+export { compileSong, inspectSong } from "./tracker.js";
+export type { CompiledSong, TrackerNote } from "./tracker.js";
+export { renderSong } from "./offline.js";
+export type { RenderedSong, RenderOptions } from "./offline.js";

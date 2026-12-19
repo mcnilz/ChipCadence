@@ -1,6 +1,6 @@
 # ChipCadence
 
-ChipCadence is an original, browser-first software synthesizer. The first milestone renders a sine melody with an ADSR envelope to a stereo WAV file.
+ChipCadence is an original, browser-first software synthesizer. Author instruments and songs in YAML, then validate, inspect and render them with the CLI.
 
 ## Build, test and listen
 
@@ -12,11 +12,17 @@ Run these commands from the project directory.
 npm.cmd ci --no-audit --no-fund
 npm.cmd run build
 npm.cmd test
-node .\cli\render-demo.mjs .\first-melody.wav
-Start-Process -FilePath (Join-Path $PWD.Path 'first-melody.wav')
+node .\cli\chipcadence.mjs validate .\examples\minimal\song.yaml
+node .\cli\chipcadence.mjs inspect .\examples\minimal\song.yaml --json
+node .\cli\chipcadence.mjs render .\examples\minimal\song.yaml -o .\porch-lantern.wav
+Start-Process -FilePath (Join-Path $PWD.Path 'porch-lantern.wav')
 ```
 
-The demo lasts about 6.43 seconds. Listen at moderate volume for clear pitches, smooth note attacks and releases, and clean rests between phrases. See the [acceptance checklist](docs/ACCEPTANCE.md) for later milestones.
+`Porch Lantern` has four seconds of music and a two-second render tail. Listen at moderate volume for the opening two-note chord, clear pitches, smooth attacks and releases, and the short rest before the fourth event of each phrase. See the [acceptance checklist](docs/ACCEPTANCE.md).
+
+Use `--sample-rate 44100` or `48000` and `--tail 0` or another duration in seconds when rendering. A render processes the sequence once and allows up to ten minutes including its tail. Validation exits with 0 for valid assets, 1 for invalid assets, and 2 for usage or I/O errors. Add `--json` to validate or inspect for structured output.
+
+The [minimal example](examples/minimal/song.yaml) loads a separate instrument file. See the [format reference](docs/FORMAT.md) to start writing a song. The expressive [planning fixture](examples/planning) can be validated and inspected. Rendering that fixture requires the DSP features in milestone 3.
 
 ## Use the synth directly
 
@@ -43,4 +49,6 @@ const wavBytes = encodeWav16(sampleRate, left, right);
 - `render` fills two non-overlapping, equal-length `Float32Array` channels and advances the clock by their length. ADSR durations round to the nearest sample frame. Zero-frame stages advance immediately. A zero-frame release cuts the voice at its end frame.
 - `encodeWav16` converts equal-length stereo channels to a little-endian PCM16 WAV as a `Uint8Array`. Values beyond ±1 saturate during PCM conversion. Samples within range retain their gain.
 
-The YAML documents in [examples/planning](examples/planning) specify fixtures for the upcoming YAML-to-WAV milestone. See the [implementation plan](docs/IMPLEMENTATION-PLAN.md).
+## Render a YAML song from code
+
+`loadSong(source, resolver, file)` parses and validates a song, resolving referenced instruments through the supplied function. It returns `{ ok: true, value }` or `{ ok: false, diagnostics }`. Use `inspectSong(song)` for timing and track metadata, or `renderSong(song, { sampleRate, tailSeconds })` for left and right PCM, frame counts and peak/clipping statistics. Pass the PCM to `encodeWav16(sampleRate, left, right)` to export WAV. See the [implementation plan](docs/IMPLEMENTATION-PLAN.md).

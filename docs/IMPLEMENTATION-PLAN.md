@@ -16,13 +16,15 @@ Verification on Windows with Node.js 26.15.1 and TypeScript 7.1.2 passed all 14 
 
 ## 2. First complete YAML-to-WAV path
 
-- [ ] Implement the declared YAML subset with source spans, strict errors and bounded input.
-- [ ] Implement instrument/song validation and relative local asset resolution, default values and explicit version checks.
-- [ ] Implement sparse pattern notes, sequence, note duration/chords and precise absolute sample-frame timing; initially play a simple sine-only fixture conforming to FORMAT.md.
-- [ ] Provide real CLI validate, inspect, render commands (and JSON diagnostic mode). Add WAV result fixture and CLI subprocess tests.
-- [ ] Test malformed data, duplicate keys, unknown refs, traversal and sequence/timing correctness.
+- [x] Implement the declared YAML subset with source spans, strict errors and bounded input.
+- [x] Implement instrument/song validation and relative local asset resolution, default values and explicit version checks.
+- [x] Implement sparse pattern notes, sequence, note duration/chords and precise absolute sample-frame timing; initially play a simple sine-only fixture conforming to FORMAT.md.
+- [x] Provide real CLI validate, inspect, render commands (and JSON diagnostic mode). Verify the example WAV in CLI subprocess tests.
+- [x] Test malformed data, duplicate keys, unknown refs, traversal and sequence/timing correctness.
 
 **Exit:** Write a tiny instrument and song YAML file, run the CLI, get a valid WAV; no hand-coded note scheduling in the shell.
+
+The [minimal example](../examples/minimal/song.yaml) renders 192,000 music frames and 96,000 tail frames at 48 kHz. Listening review is pending. The [README](../README.md) lists the manual checks.
 
 ## 3. Expressive fixed virtual sound chip
 

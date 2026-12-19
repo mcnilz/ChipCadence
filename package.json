@@ -5,6 +5,9 @@
   "type": "module",
   "license": "MIT",
   "exports": "./dist/index.js",
+  "bin": {
+    "chipcadence": "./cli/chipcadence.mjs"
+  },
   "engines": {
     "node": "^22.0.0 || ^24.0.0 || ^26.0.0"
   },

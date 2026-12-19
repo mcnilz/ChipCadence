@@ -1,0 +1,10 @@
+version: 1
+kind: instrument
+name: "Glass sine"
+oscillators:
+  - wave: sine
+ampEnvelope:
+  attack: 0.012
+  decay: 0.08
+  sustain: 0.65
+  release: 0.16

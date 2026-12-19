@@ -1,6 +1,6 @@
 # ChipCadence format v1 — proposed normative grammar
 
-This reference is the initial implementation contract. Examples in `examples/planning/` are specification fixtures, not currently playable until the library exists. Both browser and CLI must accept the same syntax. Finalize any changes together with tests and all examples before releasing format v1.
+This reference is the format implementation contract. The [minimal song](../examples/minimal/song.yaml) exercises the YAML-to-WAV path. The [planning song](../examples/planning/song.yaml) exercises the full schema, with expressive playback introduced in milestone 3. Both browser and CLI must accept the same syntax. Finalize any changes together with tests and all examples before releasing format v1.
 
 ## 1. Restricted YAML profile
 
@@ -18,7 +18,7 @@ Support a deterministic subset of YAML 1.2, not arbitrary YAML. No dependencies.
 
 Map keys match `[A-Za-z][A-Za-z0-9_-]*`. Reject duplicates and reserved prototype-mutating keys (including `__proto__`, `prototype`, `constructor`). Parse into safe records rather than invoking property setters. A mapping entry is `key: value` or `key:` followed by an indented collection. A list item is `- value`, `-` followed by an indented collection, or `- key: value` with further mapping entries two spaces deeper than the dash. Reject tabs, dangling entries, malformed quotes and unsupported syntax. Strings with punctuation, whitespace, sharps or commas must be quoted. The parser must not round/coerce invalid values; schema validation checks types and ranges.
 
-Use context-aware tokenization for comments and quotes; `"C#4"` is a note, not a comment. Return diagnostics with 1-based line and column when available. Model-path diagnostics (for example `patterns.intro.tracks.lead[0]`) accompany semantic failures. Reject unknown keys at every schema level. Require explicit version on each standalone document.
+Use context-aware tokenization for comments and quotes; `"C#4"` is a note, not a comment. Decimal numbers must round-trip through the JavaScript number representation, and integers must be safe integers. Return diagnostics with 1-based line and column when available. Model-path diagnostics (for example `patterns.intro.tracks.lead[0]`) accompany semantic failures. Reject unknown keys at every schema level. Require explicit version on each standalone document.
 
 Initial safety bounds (proposed): 256 KiB per source, 4 MiB total loaded source, nesting <= 16, <= 64 tracks, <= 128 instruments, <= 256 patterns, <= 1024 sequence entries, <= 100,000 authored events, <= 10 minutes rendered output by default. Allow bounded configurable limits when measured needs justify it. Check expanded sequences and render length before allocating. Never use eval, dynamic code generation or implicit network loading.
 
