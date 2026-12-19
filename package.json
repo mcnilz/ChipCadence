@@ -4,7 +4,11 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "exports": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./browser": "./dist/browser/index.js",
+    "./worklet": "./dist/browser/worklet.js"
+  },
   "bin": {
     "chipcadence": "./cli/chipcadence.mjs"
   },
@@ -12,7 +16,8 @@
     "node": "^22.0.0 || ^24.0.0 || ^26.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json && tsc -p player/tsconfig.json",
+    "serve": "node scripts/serve.mjs",
     "test": "npm run build && node --test"
   },
   "devDependencies": {

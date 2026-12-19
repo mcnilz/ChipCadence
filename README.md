@@ -24,6 +24,12 @@ Use `--sample-rate 44100` or `48000` and `--tail 0` or another duration in secon
 
 The [minimal example](examples/minimal/song.yaml) loads a separate instrument file. The [planning fixture](examples/planning/song.yaml) plays a retro pulse and bass duet. [Lanterns Below the Causeway](examples/timbres/song.yaml) includes reusable lead, bass, pad, kick, snare and hi-hat patches. See the [format reference](docs/FORMAT.md) to write a song.
 
+## Play in a browser
+
+After building, run `npm.cmd run serve` and open [the reference player](http://localhost:4173). Pick an example or explicitly select a directory containing a song and its instruments. You can also select a self-contained song, or a song and instrument files from the same directory. Click Play to initialize audio. The player displays position and pattern, and exports a WAV through the same offline renderer as the CLI.
+
+An application can import `createPlayer` from `chipcadence/browser` or from the emitted `dist/browser/index.js`. Pass `{ workletUrl }` if your host serves the worklet at a separate location. Serve these native modules from localhost or HTTPS. Call `player.load(song)` with a resolved song, call `player.play()` from a button handler, and call `player.dispose()` when removing the player.
+
 ## Use the synth directly
 
 The built entry point is `dist/index.js`. It uses native ES modules and standard JavaScript APIs.

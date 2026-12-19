@@ -40,12 +40,15 @@ The spectral regression at 48 kHz requires a selected folded harmonic on a high 
 
 ## 4. Browser playback and minimal reference player
 
-- [ ] AudioWorklet wrapper for the existing renderer and native module packaging. Initialize audio through a user gesture and validate the event protocol.
-- [ ] Browser facade plus plain HTML/CSS/TS player. Load examples and explicitly selected YAML assets/bundles; display diagnostics, title, BPM, position, pattern, play/pause/stop, gain.
-- [ ] Use the shared offline renderer for WAV export; document a local Node-built-in HTTP dev server if required.
-- [ ] Browser smoke, no framework or external CDN; compare equivalent scheduled audio to offline renderer numerically.
+- [x] AudioWorklet wrapper for the existing renderer and native module packaging. Initialize audio through a user gesture and validate the event protocol.
+- [x] Browser facade plus plain HTML/CSS/TS player. Load examples and explicitly selected YAML assets/bundles; display diagnostics, title, BPM, position, pattern, play/pause/stop, gain.
+- [x] Use the shared offline renderer for WAV export; document the local Node-built-in HTTP dev server.
+- [x] Compare simulated worklet audio with offline PCM; verify loopback asset serving and WAV worker export.
+- [ ] Run the manual [browser smoke checks](ACCEPTANCE.md#f-browser-player-and-integration) in a browser with an audio device.
 
 **Exit:** Play the same chosen YAML song in the browser and render it to WAV through the CLI; no duplicated synth or timing code.
+
+The loopback smoke verified native module and YAML responses. Automated worklet tests cover playback commands and PCM equivalence, and the WAV worker produced a valid stereo PCM16 result. The browser surface was unavailable during verification.
 
 ## 5. Adaptive game audio
 

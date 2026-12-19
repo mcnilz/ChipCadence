@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChipCadence Player</title>
+  <link rel="stylesheet" href="./player.css">
+  <script type="module" src="./build/main.js"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <h1>ChipCadence</h1>
+      <p>YAML music player</p>
+    </header>
+
+    <section class="card source" aria-labelledby="source-title">
+      <h2 id="source-title">Open a song</h2>
+      <label class="field" for="example">Example</label>
+      <select id="example">
+        <option value="">Choose an example</option>
+        <option value="minimal">Porch Lantern</option>
+        <option value="planning">Lantern Harbour</option>
+        <option value="timbres">Lanterns Below the Causeway</option>
+      </select>
+
+      <div class="file-actions">
+        <button id="open-files" type="button">Choose YAML files</button>
+        <button id="open-folder" type="button">Choose a folder</button>
+        <input id="files" type="file" accept=".yaml,.yml" multiple hidden>
+        <input id="folder" type="file" webkitdirectory multiple hidden>
+      </div>
+      <p class="hint" id="selection-hint">Choose a folder when the song uses instrument subfolders. Choose YAML files for a bundle or files from one directory.</p>
+      <div id="song-choice" hidden>
+        <label class="field" for="local-song">Song file</label>
+        <select id="local-song" aria-describedby="selection-hint"></select>
+      </div>
+    </section>
+
+    <section class="card transport" aria-labelledby="song-title">
+      <div class="song-header">
+        <h2 id="song-title">No song loaded</h2>
+        <p id="status" role="status">Choose an example or local YAML.</p>
+      </div>
+      <dl class="song-details">
+        <div><dt>Tempo</dt><dd id="tempo">—</dd></div>
+        <div><dt>Pattern</dt><dd id="pattern">—</dd></div>
+        <div><dt>Position</dt><dd id="position">—</dd></div>
+      </dl>
+      <progress id="progress" value="0" max="1" aria-label="Playback position"></progress>
+
+      <div class="transport-actions">
+        <button id="play" class="primary" type="button" disabled>Play</button>
+        <button id="pause" type="button" disabled>Pause</button>
+        <button id="stop" type="button" disabled>Stop</button>
+      </div>
+      <div class="gain-row">
+        <label for="gain">Gain</label>
+        <input id="gain" type="range" min="0" max="1" step="0.01" value="0.7">
+        <output id="gain-value" for="gain">70%</output>
+      </div>
+      <div class="export-row">
+        <button id="download" type="button" disabled>Download WAV</button>
+        <p id="export-status" role="status"></p>
+      </div>
+    </section>
+
+    <section id="diagnostics" class="card diagnostics" aria-labelledby="diagnostics-title" aria-live="polite" hidden>
+      <h2 id="diagnostics-title">Diagnostics</h2>
+      <ul id="diagnostics-list"></ul>
+    </section>
+
+    <noscript><p>Enable JavaScript to load and play songs.</p></noscript>
+  </main>
+</body>
+</html>

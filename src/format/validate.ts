@@ -30,7 +30,7 @@ function property(path: string, key: string): string {
 class Validation {
   private readonly diagnostics: Diagnostic[] = [];
 
-  constructor(private readonly file?: string, private readonly locations?: Locations) {}
+  constructor(private readonly file?: string, private readonly locations?: Locations, readonly normalized = false) {}
 
   fail(code: string, path: string, message: string): void {
     if (this.diagnostics.length >= maxDiagnostics) return;
@@ -68,12 +68,14 @@ class Validation {
     return value as Mapping;
   }
 
-  map<T>(value: unknown, path: string, max: number, entry: (value: unknown, path: string, id: string) => T): Readonly<Record<string, T>> {
+  map<T>(
+    value: unknown, path: string, max: number, entry: (value: unknown, path: string, id: string) => T, min = 1,
+  ): Readonly<Record<string, T>> {
     const record = this.record(value, path);
     const keys = Object.keys(record);
     const entries = Object.create(null) as Record<string, T>;
-    if (keys.length === 0 || keys.length > max) {
-      this.fail("INVALID_COUNT", path, `Expected 1 to ${max} entries.`);
+    if (keys.length < min || keys.length > max) {
+      this.fail("INVALID_COUNT", path, `Expected ${min} to ${max} entries.`);
     }
     for (const key of keys.slice(0, max)) {
       const entryPath = property(path, key);
@@ -94,7 +96,7 @@ class Validation {
     if (!value.length || value.length > max) {
       this.fail("INVALID_COUNT", path, `Expected 1 to ${max} entries.`);
     }
-    return value.slice(0, max);
+    return Array.from(value.slice(0, max));
   }
 
   number(value: unknown, path: string, min: number, max: number, integer = false): number {
@@ -170,11 +172,13 @@ function oscillator(context: Validation, value: unknown, path: string): Oscillat
   const record = context.record(value, path, ["wave", "gain", "transpose", "detuneCents", "pulseWidth", "phaseMod"]);
   const wave = context.choice(record.wave, property(path, "wave"), ["sine", "triangle", "sawtooth", "pulse", "noise"]);
   for (const key of ["transpose", "detuneCents", "phaseMod"]) {
-    if (wave === "noise" && Object.hasOwn(record, key)) {
+    const neutral = context.normalized && key !== "phaseMod" && record[key] === 0;
+    if (wave === "noise" && Object.hasOwn(record, key) && !neutral) {
       context.fail("INVALID_COMBINATION", property(path, key), `"${key}" cannot be used with noise.`);
     }
   }
-  if (wave !== "pulse" && Object.hasOwn(record, "pulseWidth")) {
+  const defaultPulseWidth = context.normalized && record.pulseWidth === 0.5;
+  if (wave !== "pulse" && Object.hasOwn(record, "pulseWidth") && !defaultPulseWidth) {
     context.fail("INVALID_COMBINATION", property(path, "pulseWidth"), "Pulse width requires a pulse oscillator.");
   }
   let phaseMod: Oscillator["phaseMod"];
@@ -310,6 +314,11 @@ function effects(context: Validation, value: unknown, path: string, length: numb
 }
 
 function notePitches(context: Validation, value: unknown, path: string): readonly number[] {
+  if (context.normalized) {
+    const notes = context.list(value, path, 128).map((note, index) => context.number(note, `${path}[${index}]`, 0, 127, true));
+    if (new Set(notes).size !== notes.length) context.fail("DUPLICATE_NOTE", path, "A chord cannot repeat a pitch.");
+    return Object.freeze(notes);
+  }
   if (typeof value !== "string" || value.length > 127 * 4) {
     context.fail("INVALID_NOTE", path, "Expected one pitch or a comma-separated chord.");
     return [];
@@ -340,7 +349,7 @@ function compactField(token: string | undefined, integer = false): number {
 }
 
 function noteEvent(context: Validation, value: unknown, path: string, rows: number): NoteEvent {
-  if (typeof value === "string") {
+  if (!context.normalized && typeof value === "string") {
     const tokens = value.replace(/^ +| +$/g, "").split(/ +/);
     if (tokens.length < 3 || tokens.length > 4) {
       context.fail("INVALID_NOTE_EVENT", path, "Expected a note in the form row notes length [velocity].");
@@ -419,7 +428,7 @@ function readPatterns(context: Validation, value: unknown, tracks: Song["tracks"
           return [];
         }
         return trackNotes(context, values, path, rows);
-      })
+      }, context.normalized ? 0 : 1)
       : Object.freeze(Object.create(null) as Record<string, readonly NoteEvent[]>);
     return Object.freeze({ rows, tracks: events });
   });
@@ -460,21 +469,15 @@ function delayOptions(context: Validation, value: unknown): Delay {
   });
 }
 
-export function validateSong(value: unknown, file?: string, locations?: Locations): Result<Song> {
-  const context = new Validation(file, locations);
+function songModel<Asset extends Instrument | string>(
+  context: Validation, value: unknown, readAsset: (value: unknown, path: string) => Asset,
+): Song & { readonly instruments: Readonly<Record<string, Asset>> } {
   const record = context.record(value, "", [
     "version", "kind", "title", "bpm", "rowsPerBeat", "seed", "gain", "instruments", "tracks", "patterns",
     "sequence", "loop", "delay",
   ]);
   checkHeader(context, record, "", "song");
-  const instruments = context.map(record.instruments, "instruments", 128, (item, path) => {
-    if (typeof item !== "string") return readInstrument(context, item, path);
-    const relative = relativeAsset(item);
-    if (relative === undefined) {
-      context.fail("INVALID_ASSET_PATH", path, "Expected a relative instrument path within the song directory.");
-    }
-    return relative ?? "";
-  });
+  const instruments = context.map(record.instruments, "instruments", 128, readAsset);
   const delay = Object.hasOwn(record, "delay") ? delayOptions(context, record.delay) : undefined;
   const tracks = context.map(record.tracks, "tracks", 64, (item, path) =>
     trackOptions(context, item, path, instruments, !!delay));
@@ -488,7 +491,7 @@ export function validateSong(value: unknown, file?: string, locations?: Location
     return id;
   }));
   const loop = Object.hasOwn(record, "loop") ? loopOptions(context, record.loop, sequence.length) : undefined;
-  return context.result(Object.freeze({
+  return Object.freeze({
     version: 1, kind: "song",
     title: context.string(record.title, "title"),
     bpm: context.requiredNumber(record, "", "bpm", 30, 300),
@@ -498,7 +501,25 @@ export function validateSong(value: unknown, file?: string, locations?: Location
     instruments, tracks, patterns, sequence,
     ...(loop && { loop }),
     ...(delay && { delay }),
+  });
+}
+
+export function validateSong(value: unknown, file?: string, locations?: Locations): Result<Song> {
+  const context = new Validation(file, locations);
+  return context.result(songModel<Instrument | string>(context, value, (item, path) => {
+    if (typeof item !== "string") return readInstrument(context, item, path);
+    const relative = relativeAsset(item);
+    if (relative === undefined) {
+      context.fail("INVALID_ASSET_PATH", path, "Expected a relative instrument path within the song directory.");
+    }
+    return relative ?? "";
   }));
+}
+
+/** Revalidates detached model data received across a host boundary. */
+export function validateResolvedSong(value: unknown): Result<ResolvedSong> {
+  const context = new Validation(undefined, undefined, true);
+  return context.result(songModel(context, value, (item, path) => readInstrument(context, item, path)));
 }
 
 export async function loadSong(source: string, resolver?: AssetResolver, file?: string): Promise<Result<ResolvedSong>> {
