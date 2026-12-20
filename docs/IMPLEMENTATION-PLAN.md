@@ -103,3 +103,9 @@ In a black-box trial, an agent wrote a 12-bar ambient song with two instruments,
 - [ ] Complete the [listening check](ACCEPTANCE.md#h-listening-checklist) on audio hardware.
 
 With the eight Adventure Chat step variants, tick, tock and bell, all 94 starts matched their individual renders at both rates. Peak amplitude stayed below 0.496 and at most three SFX slots were occupied. The first pair started about 31–42 ms late in Chrome and 169–190 ms late in Firefox while loading the worklet. Subsequent offsets were at most 31 ms in this run. These are local measurements of browser scheduling, excluding audio hardware latency.
+
+## 10. Runtime audio performance
+
+- [x] Reuse voice modulation, oscillator outputs and stereo storage. Skip unused trailing voices and avoid building worklet snapshots between updates.
+- [x] Dispatch SFX directly on an already running player. Verify state timing, voice reuse, independent filters and muted browser playback. Compare PCM, allocations, collections and CPU with the [previous build](RELEASE.md#runtime-optimization-check).
+- [ ] Check device latency and listen for clicks, dropouts, timing and tails under load using the [listening checklist](ACCEPTANCE.md#h-listening-checklist).

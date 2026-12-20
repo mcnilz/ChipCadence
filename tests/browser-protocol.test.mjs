@@ -252,6 +252,11 @@ test("the worklet reports markers only when playback reaches their rows", () => 
   render(processor, 128);
   assert.deepEqual(processor.port.messages.filter(({ type }) => type === "marker"),
     [{ type: "marker", revision: 1, event: { id: "beat", frame: 24_000, entry: 0, row: 4 } }]);
+  // A marker between the 20 Hz updates must neither wait for nor reset the timer.
+  render(processor, 2_271);
+  assert.equal(processor.port.lastState().frame, 24_000);
+  render(processor, 1);
+  assert.equal(processor.port.lastState().frame, 26_400);
 });
 
 test("the player rejects invalid tails before initializing Web Audio", async () => {
@@ -375,8 +380,9 @@ test("the facade initializes in the play call, suppresses stale work, and dispos
   await fade;
   player.setTrackGain("another", 0.5);
   assert.equal(nodePort.messages.at(-1).id, "another");
-  await player.playSfx(song);
-  assert.equal(nodePort.messages.at(-1).type, "playSfx");
+  const effect = player.playSfx(song);
+  assert.equal(nodePort.messages.at(-1).type, "playSfx", "a running player posts before yielding to the caller");
+  await effect;
   await player.playSfx(song, { tailSeconds: 0.1 });
   assert.equal(nodePort.messages.at(-1).tailSeconds, 0.1);
 

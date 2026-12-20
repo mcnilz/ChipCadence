@@ -1,5 +1,6 @@
 import { cpus, platform, release } from "node:os";
 import { performance } from "node:perf_hooks";
+import { getHeapStatistics } from "node:v8";
 import { createAudioMixer, loadSong } from "chipcadence";
 
 const sampleRate = 48_000;
@@ -59,6 +60,8 @@ function measure(seconds) {
   const times = new Float64Array(count);
   const probes = [];
   let peak = 0;
+  const allocated = getHeapStatistics().total_allocated_bytes;
+  const cpu = process.cpuUsage();
   for (let index = 0; index < count; index++) {
     const before = performance.now();
     mixer.render(left, right);
@@ -75,11 +78,16 @@ function measure(seconds) {
       probes.push({ seconds: index * blockSize / sampleRate, heapUsed, rss });
     }
   }
+  const { user, system } = process.cpuUsage(cpu);
+  const allocatedBytes = getHeapStatistics().total_allocated_bytes - allocated;
   let renderMs = 0;
   for (const ms of times) renderMs += ms;
   times.sort();
   return {
     renderedFrames: count * blockSize,
+    processCpuMs: (user + system) / 1000,
+    // Older Node versions may not expose V8's cumulative allocation counter.
+    allocatedBytesPerFrame: Number.isFinite(allocatedBytes) ? allocatedBytes / (count * blockSize) : undefined,
     renderMs,
     p95Ms: times[Math.ceil(0.95 * count) - 1],
     maximumMs: times[count - 1],

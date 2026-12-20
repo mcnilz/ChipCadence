@@ -35,6 +35,7 @@ function advancePhase(phase: number, step: number): number {
 
 /** A reusable oscillator for a voice pool. Its configuration was validated upstream. */
 export class VoiceOscillator {
+  output = 0;
   private oscillator?: Oscillator;
   private phase = 0;
   private modulatorPhase = 0;
@@ -55,9 +56,9 @@ export class VoiceOscillator {
     }
   }
 
-  next(pitchCents: number, pulseWidthOffset: number): number {
+  advance(modulation: { readonly pitchRatio: number; readonly pulseWidthOffset: number }): void {
     const oscillator = this.oscillator;
-    if (!oscillator) return 0;
+    if (!oscillator) return;
     if (oscillator.wave === "noise") {
       // xorshift32 (13, 17, 5), interpreted as unsigned and mapped to [-1, 1).
       let state = this.noiseState;
@@ -65,10 +66,10 @@ export class VoiceOscillator {
       state ^= state >>> 17;
       state ^= state << 5;
       this.noiseState = state;
-      return ((state >>> 0) / 0x80000000 - 1) * oscillator.gain;
+      this.output = ((state >>> 0) / 0x80000000 - 1) * oscillator.gain;
+      return;
     }
-    const pitchRatio = pitchCents === 0 ? 1 : 2 ** (pitchCents / 1200);
-    const phaseStep = Math.min(maxPhaseStep, this.basePhaseStep * pitchRatio);
+    const phaseStep = Math.min(maxPhaseStep, this.basePhaseStep * modulation.pitchRatio);
     let phase = this.phase;
     this.phase = advancePhase(phase, phaseStep);
     let edgeStep = phaseStep;
@@ -93,7 +94,7 @@ export class VoiceOscillator {
         output = 2 * phase - 1 - polyBlep(phase, edgeStep);
         break;
       case "pulse": {
-        const width = Math.min(0.95, Math.max(0.05, oscillator.pulseWidth + pulseWidthOffset));
+        const width = Math.min(0.95, Math.max(0.05, oscillator.pulseWidth + modulation.pulseWidthOffset));
         output = (phase < width ? 1 : -1) + polyBlep(phase, edgeStep) - polyBlep(phaseAfterEdge(phase, width), edgeStep);
         break;
       }
@@ -101,6 +102,6 @@ export class VoiceOscillator {
         output = 1 - 4 * Math.abs(phase - 0.5) + 4 * (polyBlamp(phase, edgeStep) - polyBlamp(phaseAfterEdge(phase, 0.5), edgeStep));
         break;
     }
-    return output * oscillator.gain;
+    this.output = output * oscillator.gain;
   }
 }

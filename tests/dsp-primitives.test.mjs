@@ -7,7 +7,15 @@ import { VoiceOscillator } from '../dist/dsp/oscillator.js';
 function oscillator(sampleRate, config, midiNote = 69, seed = 42) {
   const voice = new VoiceOscillator(sampleRate);
   voice.reset({ wave: 'sine', gain: 1, transpose: 0, detuneCents: 0, pulseWidth: 0.5, ...config }, midiNote, seed);
-  return voice;
+  const modulation = { pitchRatio: 1, pulseWidthOffset: 0 };
+  return {
+    next(pitchRatio = 1, pulseWidthOffset = 0) {
+      modulation.pitchRatio = pitchRatio;
+      modulation.pulseWidthOffset = pulseWidthOffset;
+      voice.advance(modulation);
+      return voice.output;
+    },
+  };
 }
 
 function positiveCrossings(samples) {
@@ -40,7 +48,7 @@ function toneAmplitude(samples, frequency, sampleRate) {
 test('oscillator starts at zero phase and follows tuning and gain at both sample rates', () => {
   for (const sampleRate of [44_100, 48_000]) {
     const voice = oscillator(sampleRate, { gain: 0.4, transpose: 12, detuneCents: -100 });
-    const output = Array.from({ length: sampleRate }, () => voice.next(100, 0));
+    const output = Array.from({ length: sampleRate }, () => voice.next(2 ** (1 / 12)));
     assert.equal(output[0], 0);
     assert.ok(Math.abs(positiveCrossings(output) - 880) <= 1);
     assert.ok(Math.abs(output.reduce((peak, sample) => Math.max(peak, sample), 0) - 0.4) < 0.00001);
@@ -50,7 +58,7 @@ test('oscillator starts at zero phase and follows tuning and gain at both sample
 test('seeded noise reproduces samples and never locks to zero', () => {
   const noise = (seed) => {
     const voice = oscillator(48_000, { wave: 'noise' }, 69, seed);
-    return Array.from({ length: 256 }, () => voice.next(0, 0));
+    return Array.from({ length: 256 }, () => voice.next());
   };
   assert.deepEqual(noise(0), noise(0));
   assert.notDeepEqual(noise(0), noise(1));
@@ -61,7 +69,7 @@ test('seeded noise reproduces samples and never locks to zero', () => {
 test('pulse width modulation changes duty cycle', () => {
   const pulseMean = (offset) => {
     const voice = oscillator(48_000, { wave: 'pulse', pulseWidth: 0.25 });
-    return mean(Array.from({ length: 4800 }, () => voice.next(0, offset)));
+    return mean(Array.from({ length: 4800 }, () => voice.next(1, offset)));
   };
   assert.ok(Math.abs(pulseMean(0) - (-0.5)) < 0.001);
   assert.ok(Math.abs(pulseMean(0.05) - (-0.4)) < 0.001);
@@ -78,7 +86,7 @@ test('saw, pulse and triangle retain waveform harmonics and suppress a folded ha
   ];
   for (const { wave, naive, fold, retained, threshold } of cases) {
     const voice = oscillator(sampleRate, { wave }, 117);
-    const output = Array.from({ length: frames }, () => voice.next(0, 0));
+    const output = Array.from({ length: frames }, () => voice.next());
     const raw = Array.from({ length: frames }, (_, index) => naive((index * frequency % sampleRate) / sampleRate));
     assert.ok(toneAmplitude(output, frequency * retained, sampleRate) > threshold, wave);
     // At A8, the raw fourth saw harmonic and the fifth pulse or triangle harmonic fold below Nyquist.
@@ -89,7 +97,7 @@ test('saw, pulse and triangle retain waveform harmonics and suppress a folded ha
 test('phase modulation adds an audible sideband and zero index preserves the carrier', () => {
   const tone = (phaseMod) => {
     const voice = oscillator(48_000, { phaseMod });
-    return Array.from({ length: 4800 }, () => voice.next(0, 0));
+    return Array.from({ length: 4800 }, () => voice.next());
   };
   const original = tone(undefined);
   assert.deepEqual(tone({ ratio: 2, index: 0 }), original);

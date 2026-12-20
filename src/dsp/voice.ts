@@ -66,6 +66,14 @@ export class VoicePatch {
 }
 
 class Voice {
+  // Keep the modulation and output in reusable fields across DSP calls. Returning
+  // a floating-point sample from each oscillator can box a number per call.
+  pitchRatio = 1;
+  pulseWidthOffset = 0;
+  private pitch = 0;
+  private cutoff = 0;
+  private amplitude = 1;
+  output = 0;
   private readonly oscillators: readonly VoiceOscillator[];
   private readonly filter: VoiceFilter;
   startFrame = 0;
@@ -77,9 +85,9 @@ class Voice {
   private effects?: NoteEffects;
   private framesPerRow = 1;
 
-  constructor(private readonly sampleRate: number) {
+  constructor(private readonly sampleRate: number, tuning: { cutoffHz: number; g: number }) {
     this.oscillators = Array.from({ length: 3 }, () => new VoiceOscillator(sampleRate));
-    this.filter = new VoiceFilter(sampleRate);
+    this.filter = new VoiceFilter(sampleRate, tuning);
   }
 
   start(patch: VoicePatch, frame: number, endFrame: number, midiNote: number, velocity: number,
@@ -101,49 +109,54 @@ class Voice {
     if (instrument.filter) this.filter.reset(instrument.filter);
   }
 
-  sample(frame: number, patch: VoicePatch): number {
+  advance(frame: number, patch: VoicePatch): void {
     const age = frame - this.startFrame;
     const heldFrames = this.endFrame - this.startFrame;
     const time = age / this.sampleRate;
-    let pitch = patch.pitch ? level(patch.pitch, age, heldFrames) : 0;
-    let cutoff = patch.cutoff ? level(patch.cutoff, age, heldFrames) : 0;
-    let width = 0;
-    let amplitude = 1;
+    this.pitch = patch.pitch ? level(patch.pitch, age, heldFrames) : 0;
+    this.cutoff = patch.cutoff ? level(patch.cutoff, age, heldFrames) : 0;
+    this.pulseWidthOffset = 0;
+    this.amplitude = 1;
     const lfos = patch.instrument.lfos;
     if (lfos) {
       for (let index = 0; index < lfos.length; index++) {
         const lfo = lfos[index];
         const value = lfoSample(lfo, time);
         switch (lfo.target) {
-          case "pitchCents": pitch += value; break;
-          case "cutoffHz": cutoff += value; break;
-          case "pulseWidth": width += value; break;
-          case "amplitude": amplitude += value; break;
+          case "pitchCents": this.pitch += value; break;
+          case "cutoffHz": this.cutoff += value; break;
+          case "pulseWidth": this.pulseWidthOffset += value; break;
+          case "amplitude": this.amplitude += value; break;
         }
       }
     }
     const effects = this.effects;
     if (effects) {
       const elapsed = Math.min(age, heldFrames);
-      if (effects.slide) pitch += effects.slide.cents * Math.min(1, elapsed / (effects.slide.rows * this.framesPerRow));
-      if (effects.vibrato) pitch += effects.vibrato.depthCents * Math.sin(tau * elapsed * effects.vibrato.rateHz / this.sampleRate);
+      if (effects.slide) this.pitch += effects.slide.cents * Math.min(1, elapsed / (effects.slide.rows * this.framesPerRow));
+      if (effects.vibrato) this.pitch += effects.vibrato.depthCents * Math.sin(tau * elapsed * effects.vibrato.rateHz / this.sampleRate);
       if (effects.arpeggio) {
         const { offsets, stepRows } = effects.arpeggio;
         const step = Math.floor(Math.min(age, heldFrames - 1) / (stepRows * this.framesPerRow));
-        pitch += 100 * offsets[step % offsets.length];
+        this.pitch += 100 * offsets[step % offsets.length];
       }
     }
+    this.pitchRatio = this.pitch === 0 ? 1 : 2 ** (this.pitch / 1200);
     let sample = 0;
     for (let index = 0; index < patch.instrument.oscillators.length; index++) {
-      sample += this.oscillators[index].next(pitch, width);
+      const oscillator = this.oscillators[index];
+      oscillator.advance(this);
+      sample += oscillator.output;
     }
-    if (patch.instrument.filter) sample = this.filter.next(sample, cutoff);
-    return sample * Math.max(0, amplitude) * level(patch.amplitude, age, heldFrames) * this.velocity;
+    if (patch.instrument.filter) sample = this.filter.next(sample, this.cutoff);
+    this.output = sample * Math.max(0, this.amplitude) * level(patch.amplitude, age, heldFrames) * this.velocity;
   }
 }
 
 export class VoicePool {
   private readonly voices: readonly Voice[];
+  // Skip unused trailing slots without changing voice order or summation.
+  private mixLimit = 0;
   private order = 0;
   left = 0;
   right = 0;
@@ -153,7 +166,8 @@ export class VoicePool {
   activeVoices = 0;
 
   constructor(sampleRate: number, private readonly seed: number, limit: number) {
-    this.voices = Array.from({ length: limit }, () => new Voice(sampleRate));
+    const tuning = { cutoffHz: -1, g: 0 };
+    this.voices = Array.from({ length: limit }, () => new Voice(sampleRate, tuning));
   }
 
   start(patch: VoicePatch, frame: number, endFrame: number, midiNote: number, velocity: number,
@@ -161,9 +175,11 @@ export class VoicePool {
     let available: Voice | undefined;
     let oldestHeld: Voice | undefined;
     let oldestReleased: Voice | undefined;
-    for (const voice of this.voices) {
+    for (let index = 0; index < this.voices.length; index++) {
+      const voice = this.voices[index];
       if (voice.finishFrame <= frame) {
         available = voice;
+        this.mixLimit = Math.max(this.mixLimit, index + 1);
         break;
       }
       if (voice.endFrame <= frame) {
@@ -193,12 +209,15 @@ export class VoicePool {
     let sendLeft = 0;
     let sendRight = 0;
     let active = 0;
-    for (let index = 0; index < this.voices.length; index++) {
+    let limit = 0;
+    for (let index = 0; index < this.mixLimit; index++) {
       const voice = this.voices[index];
       if (voice.finishFrame <= frame) continue;
+      limit = index + 1;
       active++;
       const patch = voice.patch!;
-      const sample = voice.sample(frame, patch) * patch.mixGain;
+      voice.advance(frame, patch);
+      const sample = voice.output * patch.mixGain;
       const voiceLeft = sample * patch.leftGain;
       const voiceRight = sample * patch.rightGain;
       left += voiceLeft;
@@ -211,5 +230,6 @@ export class VoicePool {
     this.sendLeft = sendLeft;
     this.sendRight = sendRight;
     this.activeVoices = active;
+    this.mixLimit = limit;
   }
 }

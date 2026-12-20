@@ -1,6 +1,6 @@
 {
   "name": "chipcadence",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Browser-first synthesizer and tracker for adaptive game music and sound effects authored in YAML.",
   "repository": {
     "type": "git",

@@ -60,11 +60,15 @@ export function createCompiledSongRenderer(
 export function createRuntimeSongRenderer(
   song: ResolvedSong, options: SongRendererOptions & { readonly tailFrames: number },
 ) {
-  return makeRenderer(song, options, compileSong(song, options.sampleRate), options.tailFrames);
+  // Give the mixer direct access without boxing each channel through the public getters.
+  const stereo = new Float64Array(2);
+  const renderer = makeRenderer(song, options, compileSong(song, options.sampleRate), options.tailFrames, stereo);
+  return Object.assign(renderer, { stereo });
 }
 
 function makeRenderer(
   song: ResolvedSong, { sampleRate, maxVoices = 32 }: SongRendererOptions, compiled: CompiledSong, tailFrames: number,
+  stereo = new Float64Array(2),
 ) {
   checkVoiceLimit(maxVoices);
   const framesPerRow = sampleRate * 60 / (song.bpm * song.rowsPerBeat);
@@ -89,8 +93,6 @@ function makeRenderer(
   let musicalEnd = cursor.musicalEndFrame ?? Infinity;
   let rampEnd = 0;
   let frame = 0;
-  let leftSample = 0;
-  let rightSample = 0;
   let appliedScene: string | undefined;
 
   function ramp(control: GainRamp, gain: number, seconds: number): void {
@@ -101,7 +103,7 @@ function makeRenderer(
 
   function advance(): void {
     if (frame >= musicalEnd + tailFrames) {
-      leftSample = rightSample = 0;
+      stereo[0] = stereo[1] = 0;
       return;
     }
     let note = cursor.takeNote(frame);
@@ -139,8 +141,8 @@ function makeRenderer(
     const remaining = musicalEnd + tailFrames - frame;
     const endGain = remaining <= endRampFrames ? (remaining - 1) / endRampFrames : 1;
     const gain = song.gain * endGain;
-    leftSample = (pool.left + (delay?.wetLeft ?? 0)) * gain;
-    rightSample = (pool.right + (delay?.wetRight ?? 0)) * gain;
+    stereo[0] = (pool.left + (delay?.wetLeft ?? 0)) * gain;
+    stereo[1] = (pool.right + (delay?.wetRight ?? 0)) * gain;
     frame++;
   }
 
@@ -162,8 +164,8 @@ function makeRenderer(
     get finished() { return frame >= musicalEnd + tailFrames; },
     get stolenVoices() { return pool.steals; },
     get activeVoices() { return pool.activeVoices; },
-    get left() { return leftSample; },
-    get right() { return rightSample; },
+    get left() { return stereo[0]; },
+    get right() { return stereo[1]; },
     advance,
     setLoop(enabled: boolean): void {
       cursor.setLoop(enabled);
@@ -190,8 +192,8 @@ function makeRenderer(
       }
       for (let index = 0; index < left.length; index++) {
         advance();
-        left[index] = leftSample;
-        right[index] = rightSample;
+        left[index] = stereo[0];
+        right[index] = stereo[1];
       }
     },
   };

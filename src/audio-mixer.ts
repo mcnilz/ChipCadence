@@ -48,7 +48,11 @@ export interface AudioMixerState {
   readonly stolenVoices: number;
 }
 
-export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
+export function createAudioMixer(options: AudioMixerOptions) {
+  return createMixerRuntime(options).mixer;
+}
+
+export function createMixerRuntime({ sampleRate, onMarker }: AudioMixerOptions) {
   if (!Number.isInteger(sampleRate) || sampleRate < 8_000 || sampleRate > 192_000) {
     throw new RangeError("sampleRate must be an integer from 8000 to 192000.");
   }
@@ -130,7 +134,15 @@ export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
     return primary;
   }
 
-  return {
+  // The worklet only needs a new position snapshot on its timer or a state change.
+  function changedSince(previous: AudioMixerState): boolean {
+    return status !== previous.status || effects.length !== previous.activeSfx ||
+      (outgoing !== undefined) !== previous.crossfading || (scheduled !== undefined) !== previous.pendingCrossfade ||
+      primary?.scene !== previous.scene || primary?.pendingScene !== previous.pendingScene ||
+      primary?.cue !== previous.cue || primary?.pendingCue !== previous.pendingCue || primary?.bridge !== previous.bridge;
+  }
+
+  const mixer = {
     get state(): AudioMixerState {
       const position = primary?.position;
       const frame = status === "ended" ? endedFrame : primary?.elapsedMusicalFrames ?? 0;
@@ -252,6 +264,11 @@ export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
     },
     render(left: Float32Array, right: Float32Array): void {
       checkRenderBuffers(left, right);
+      if (status !== "playing" && effects.length === 0 && !master.remaining && !sfxGain.remaining) {
+        left.fill(0);
+        right.fill(0);
+        return;
+      }
       for (let index = 0; index < left.length; index++) {
         let musicLeft = 0;
         let musicRight = 0;
@@ -266,15 +283,15 @@ export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
             const { entry, row } = song.markers![id];
             onMarker({ id, entry, row, frame: primary.frame - 1 });
           }
-          musicLeft = primary.left;
-          musicRight = primary.right;
+          musicLeft = primary.stereo[0];
+          musicRight = primary.stereo[1];
           if (outgoing) {
             outgoing.advance();
             const phase = (1 - remainingFade / fadeDuration) * Math.PI / 2;
             const incomingGain = Math.sin(phase);
             const outgoingGain = Math.cos(phase);
-            musicLeft = musicLeft * incomingGain + outgoing.left * outgoingGain;
-            musicRight = musicRight * incomingGain + outgoing.right * outgoingGain;
+            musicLeft = musicLeft * incomingGain + outgoing.stereo[0] * outgoingGain;
+            musicRight = musicRight * incomingGain + outgoing.stereo[1] * outgoingGain;
             if (--remainingFade === 0) retireOutgoing();
           }
           const gain = transport.advance() * musicGain.advance();
@@ -294,12 +311,15 @@ export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
         for (let effectIndex = 0; effectIndex < effects.length; effectIndex++) {
           const effect = effects[effectIndex];
           effect.advance();
-          effectLeft += effect.left;
-          effectRight += effect.right;
+          effectLeft += effect.stereo[0];
+          effectRight += effect.stereo[1];
           if (effect.finished) retiredSteals += effect.stolenVoices;
-          else effects[continuing++] = effect;
+          else {
+            if (continuing !== effectIndex) effects[continuing] = effect;
+            continuing++;
+          }
         }
-        effects.length = continuing;
+        if (effects.length !== continuing) effects.length = continuing;
         const outputGain = master.advance();
         const effectsGain = sfxGain.advance();
         left[index] = (musicLeft + effectLeft * effectsGain) * outputGain;
@@ -307,4 +327,5 @@ export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
       }
     },
   };
+  return { mixer, changedSince };
 }

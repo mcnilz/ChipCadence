@@ -12,7 +12,7 @@ export class VoiceFilter {
   private integrator1 = 0;
   private integrator2 = 0;
 
-  constructor(private readonly sampleRate: number) {
+  constructor(private readonly sampleRate: number, private readonly tuning = { cutoffHz: -1, g: 0 }) {
     this.maxCutoffHz = sampleRate * 0.45;
   }
 
@@ -30,7 +30,13 @@ export class VoiceFilter {
     const cutoff = Math.min(this.maxCutoffHz, Math.max(20, filter.cutoffHz + cutoffOffsetHz));
     if (cutoff !== this.cutoffHz) {
       this.cutoffHz = cutoff;
-      const g = Math.tan(Math.PI * cutoff / this.sampleRate);
+      // Chord voices often sweep together. Share only the exact tangent within
+      // this sample-rate pool, keeping resonance and integrators voice-local.
+      if (cutoff !== this.tuning.cutoffHz) {
+        this.tuning.cutoffHz = cutoff;
+        this.tuning.g = Math.tan(Math.PI * cutoff / this.sampleRate);
+      }
+      const g = this.tuning.g;
       this.a1 = 1 / (1 + g * (g + this.damping));
       this.a2 = g * this.a1;
       this.a3 = g * this.a2;

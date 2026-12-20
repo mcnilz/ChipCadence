@@ -390,7 +390,7 @@ class Player implements BrowserPlayer {
     this.checkState();
     checkTailSeconds(tailSeconds);
     const effect = validatedSong(song);
-    const node = await this.audioReady();
+    const node = this.node && this.context?.state === "running" ? this.node : await this.audioReady();
     if (node && this.snapshot.status !== "disposed") this.post({ type: "playSfx", song: effect, tailSeconds }, node);
   }
 

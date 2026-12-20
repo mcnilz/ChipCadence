@@ -49,6 +49,57 @@ test("polyphony prefers stealing releases, then the oldest still-held note", () 
     render([newerHeld, replacement]).left.subarray(80));
 });
 
+test("reusing a voice after a silent gap clears modulation and restores the whole chord", () => {
+  const music = {
+    version: 1, kind: "song", title: "Voice reuse", bpm: 300, rowsPerBeat: 16, seed: 1, gain: 1,
+    tracks: {
+      first: { instrument: "sweep", gain: 1, pan: 0, layer: "main", delaySend: 0 },
+      last: { instrument: "plain", gain: 1, pan: 0, layer: "main", delaySend: 0 },
+    },
+    instruments: {
+      sweep: patch("pulse", { lfos: [
+        { target: "pulseWidth", depth: 0.3, rateHz: 10 },
+        { target: "amplitude", depth: 0.5, rateHz: 10 },
+      ] }),
+      plain: patch("pulse"),
+    },
+    patterns: { phrase: { rows: 3, tracks: {
+      first: [{ row: 0, length: 1, notes: [60, 64], velocity: 0.5, effects: { slide: { cents: 800, rows: 1 } } }],
+      last: [{ row: 2, length: 1, notes: [64, 69], velocity: 0.5 }],
+    } } },
+    sequence: ["phrase"],
+  };
+  const renderer = createSongRenderer(music, { sampleRate, maxVoices: 2 });
+  const left = new Float32Array(1800);
+  renderer.render(left, new Float32Array(left.length));
+  assert.ok(left.subarray(600, 1200).every(sample => sample === 0));
+  const fresh = createSynth({ sampleRate, instrument: music.instruments.plain, gain: 1 });
+  for (const midiNote of [64, 69]) fresh.scheduleNote({ midiNote, startFrame: 0, endFrame: 600, velocity: 0.5 });
+  const chord = new Float32Array(600);
+  fresh.render(chord, new Float32Array(600));
+  assert.ok(chord.some(sample => sample !== 0));
+  assert.deepEqual(left.subarray(1200), chord);
+});
+
+test("voices sweeping the same cutoff keep independent resonance and filter history", () => {
+  const sweep = (q) => patch("sawtooth", {
+    filter: { type: "lowpass", cutoffHz: 1200, q },
+    lfos: [{ target: "cutoffHz", rateHz: 5, depth: 800 }],
+  });
+  const track = (instrument, pan) => ({ instrument, pan, gain: 1, layer: "main", delaySend: 0 });
+  const low = [{ row: 0, length: 2, notes: [48], velocity: 0.25 }];
+  const high = [{ row: 0, length: 2, notes: [72], velocity: 0.25 }];
+  const render = (tracks) => renderSong({
+    version: 1, kind: "song", title: "Sweeps", bpm: 120, rowsPerBeat: 4, seed: 1, gain: 1,
+    tracks: { low: track("soft", -1), high: track("bright", 1) },
+    instruments: { soft: sweep(0.5), bright: sweep(3) },
+    patterns: { phrase: { rows: 2, tracks } }, sequence: ["phrase"],
+  }, { sampleRate, tailSeconds: 0 });
+  const together = render({ low, high });
+  assert.deepEqual(together.left, render({ low }).left);
+  assert.deepEqual(together.right, render({ high }).right);
+});
+
 test("planning song renders the same in irregular block sizes and offline", async () => {
   const file = new URL("../examples/planning/song.yaml", import.meta.url);
   const result = await loadSong(await readFile(file, "utf8"), (path) => readFile(new URL(path, file), "utf8"));

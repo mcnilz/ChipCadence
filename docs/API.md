@@ -41,6 +41,8 @@ Block outputs are equal-length, non-overlapping `Float32Array` channels. Frame 0
 
 ### Repeated sound effects
 
+Keep the player alive between effects. With a running AudioContext and connected worklet, `playSfx` posts the validated command before yielding to the caller. The first call may still load the worklet or resume audio. The returned promise does not indicate when the device plays the sound.
+
 For the [short step](../examples/sfx/step.yaml), use `mixer.playSfx(step, { tailSeconds: 0.1 })` or `await player.playSfx(step, { tailSeconds: 0.1 })`. At 48 kHz the slot is free after 5,714 musical frames plus 4,800 tail frames, well before the next step at 480 ms. A subsequent `playSfx(bell)` still gets two seconds for its release and echoes.
 
 `SfxOptions.tailSeconds` accepts finite numbers from 0 to 600 and defaults to 2. Playback rounds the tail to the nearest frame at the actual sample rate. Reserve enough time for release and delay. The slot stays occupied through the tail, even during silence. The final five milliseconds fade to zero within the allotted time. For shorter tails, including zero, the fade starts before the musical end.

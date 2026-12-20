@@ -1,7 +1,7 @@
-import { createAudioMixer } from "../audio-mixer.js";
-import type { MarkerEvent } from "../audio-mixer.js";
+import { createMixerRuntime } from "../audio-mixer.js";
+import type { AudioMixerState, MarkerEvent } from "../audio-mixer.js";
 import { PROCESSOR_NAME, readCommand, validatedSong } from "./protocol.js";
-import type { PlayerState, ProcessorMessage } from "./protocol.js";
+import type { ProcessorMessage } from "./protocol.js";
 
 declare const sampleRate: number;
 declare abstract class AudioWorkletProcessor {
@@ -17,10 +17,11 @@ function forDevice(sample: number): number {
 
 class ChipCadenceProcessor extends AudioWorkletProcessor {
   private readonly markers: MarkerEvent[] = [];
-  private readonly mixer = createAudioMixer({ sampleRate, onMarker: (event) => this.markers.push(event) });
+  private readonly runtime = createMixerRuntime({ sampleRate, onMarker: (event) => this.markers.push(event) });
+  private readonly mixer = this.runtime.mixer;
   private revision = 0;
   private framesSinceState = 0;
-  private previousState?: PlayerState;
+  private previousState?: AudioMixerState;
   private pendingCrossfade?: number;
   private disposed = false;
   private stoppedOnError = false;
@@ -35,7 +36,7 @@ class ChipCadenceProcessor extends AudioWorkletProcessor {
     this.port.postMessage(message);
   }
 
-  private state(state: PlayerState = this.mixer.state): void {
+  private state(state = this.mixer.state): void {
     this.framesSinceState = 0;
     this.previousState = state;
     this.post({ type: "state", revision: this.revision, state });
@@ -139,7 +140,7 @@ class ChipCadenceProcessor extends AudioWorkletProcessor {
       const message = error instanceof Error ? error.message : "The audio processor could not continue.";
       this.finishCrossfade(message);
       this.diagnostic("WORKLET_RENDER_FAILED", message);
-      this.state({ ...this.mixer.state, status: "error" });
+      this.post({ type: "state", revision: this.revision, state: { ...this.mixer.state, status: "error" } });
       return true;
     }
     for (let index = 0; index < left.length; index++) {
@@ -147,17 +148,16 @@ class ChipCadenceProcessor extends AudioWorkletProcessor {
       right[index] = forDevice(right[index]);
     }
 
-    const state = this.mixer.state;
-    if (!state.pendingCrossfade) this.finishCrossfade();
-    for (const event of this.markers) this.post({ type: "marker", revision: this.revision, event });
-    this.markers.length = 0;
     const previous = this.previousState;
-    if (state.status === "playing" || state.activeSfx > 0) this.framesSinceState += left.length;
-    if (state.status !== previous?.status || state.activeSfx !== previous.activeSfx ||
-        state.crossfading !== previous.crossfading || state.pendingCrossfade !== previous.pendingCrossfade ||
-        state.scene !== previous.scene || state.pendingScene !== previous.pendingScene ||
-        state.cue !== previous.cue || state.pendingCue !== previous.pendingCue || state.bridge !== previous.bridge ||
-        this.framesSinceState >= stateInterval) this.state(state);
+    if (previous?.status === "playing" || previous?.activeSfx) this.framesSinceState += left.length;
+    const report = !previous || this.framesSinceState >= stateInterval || this.runtime.changedSince(previous);
+    const state = report ? this.mixer.state : undefined;
+    if (state && !state.pendingCrossfade) this.finishCrossfade();
+    if (this.markers.length) {
+      for (const event of this.markers) this.post({ type: "marker", revision: this.revision, event });
+      this.markers.length = 0;
+    }
+    if (state) this.state(state);
     return true;
   }
 }

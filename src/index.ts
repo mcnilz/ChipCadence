@@ -1,4 +1,4 @@
-export const LIBRARY_VERSION = "0.3.0";
+export const LIBRARY_VERSION = "0.3.1";
 export { FORMAT_VERSION, type FormatVersion } from "./format/model.js";
 export { createSynth } from "./synth.js";
 export type { AmplitudeEnvelope, ScheduledNote, Synth, SynthOptions } from "./synth.js";
