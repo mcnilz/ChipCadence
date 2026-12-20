@@ -1,4 +1,20 @@
-# Local release verification
+# ChipCadence releases
+
+## GitHub release asset
+
+The [Release ChipCadence workflow](https://github.com/mcnilz/ChipCadence/actions/workflows/release.yml) runs when a stable library tag such as `v0.2.0` is pushed. It checks the package version at that tag, installs the locked compiler on Node.js 24 and runs `npm run release`. A separate job with `contents: write` checks the tag still points to the built commit, then creates a GitHub Release with the tested tarball or attaches it to the existing release. An existing asset with that name is preserved. The workflow uses GitHub-maintained actions, the GitHub CLI and the built-in workflow token. It does not publish to the npm registry.
+
+For a tag that was pushed before the workflow existed, open **Actions → Release ChipCadence → Run workflow** once the workflow is on the default branch. Select **main** as the workflow branch and enter the existing tag, for example `v0.2.0`. The build checks out the tag itself. Use the same procedure to retry a missing upload.
+
+After publication, the public package can be installed from the versioned release URL.
+
+```powershell
+npm.cmd install --ignore-scripts https://github.com/mcnilz/ChipCadence/releases/download/v0.2.0/chipcadence-0.2.0.tgz
+```
+
+For a private repository, download the asset while signed in and follow the local archive instructions in the [README](../README.md).
+
+## Local release verification
 
 Use PowerShell 7 and Node.js 22, 24 or 26 in a source checkout. Keep npm lifecycle scripts enabled for packaging. Consumer installs can disable them.
 

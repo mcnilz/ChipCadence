@@ -92,4 +92,6 @@ In a black-box trial, an agent wrote a 12-bar ambient song with two instruments,
 - [x] Schedule scene changes and crossfades on the tracker clock. Support room variations, authored exits, bridge patterns, target markers, cues and marker events.
 - [x] Verify the packaged [room example](../examples/game/README.md) in muted Chrome and Firefox, including a return to the main score.
 - [x] Version the library and YAML format independently. Preserve older song and instrument versions and verify CLI and API reporting.
+- [x] Add a tag-triggered [release workflow](RELEASE.md#github-release-asset) with manual backfill and a separate upload job.
+- [ ] Verify the first hosted workflow run and install the uploaded package from GitHub Releases.
 - [ ] Listen to the room changes and cues on audio hardware. Verify mobile browser playback.

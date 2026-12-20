@@ -4,6 +4,8 @@ ChipCadence is a browser-first synthesizer and tracker for adaptive game music a
 
 ## Install in another project
 
+Download the versioned `.tgz` asset from [GitHub Releases](https://github.com/mcnilz/ChipCadence/releases) or build it locally. The GitHub-generated source archives do not include the compiled modules. See [release automation](docs/RELEASE.md#github-release-asset) for publishing and direct installation.
+
 Copy the release archive into the consuming project. Keeping it alongside the lockfile under `vendor/` makes the install portable. From the project root run
 
 ```powershell

@@ -259,10 +259,11 @@ test("bundle is deterministic, is protected from input aliases, and renders with
   assert.deepEqual(await readFile(join(directory, "bundled.wav")), await readFile(join(directory, "original.wav")));
 });
 
-test("the CLI reports both supported versions and inspects a score's declared version", () => {
+test("the CLI reports both supported versions and inspects a score's declared version", async () => {
+  const manifest = JSON.parse(await readFile(join(workspaceRoot, "package.json"), "utf8"));
   const result = cli(workspaceRoot, "--version", "--json");
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { libraryVersion: "0.2.0", formatVersion: "1.1.0" });
+  assert.deepEqual(JSON.parse(result.stdout), { libraryVersion: manifest.version, formatVersion: "1.1.0" });
   const inspect = cli(workspaceRoot, "inspect", "examples/game/rooms.yaml", "--json");
   assert.equal(inspect.status, 0, inspect.stdout);
   const score = JSON.parse(inspect.stdout);
