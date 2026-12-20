@@ -1,8 +1,9 @@
 import type { AmplitudeEnvelope } from "../synth.js";
 import type {
-  AssetResolver, Delay, Filter, Instrument, Lfo, Loop, ModulationEnvelope, NoteEffects, NoteEvent,
-  Oscillator, Pattern, ResolvedSong, Song, Track,
+  AssetResolver, Delay, Filter, FormatVersion, Instrument, Lfo, Loop, ModulationEnvelope, NoteEffects, NoteEvent,
+  Oscillator, Pattern, ResolvedSong, SceneRoute, Song, SongMarker, SongScene, Track,
 } from "./model.js";
+import { FORMAT_VERSION } from "./model.js";
 import { parseYaml, parseYamlDecimal, sourceByteLength } from "./yaml.js";
 import type { Diagnostic, Result, SourceLocation } from "./yaml.js";
 
@@ -140,13 +141,22 @@ class Validation {
   }
 }
 
-function checkHeader(context: Validation, record: Mapping, path: string, kind: "instrument" | "song"): void {
-  if (record.version !== 1) {
-    context.fail("INVALID_VERSION", property(path, "version"), "Expected explicit format version 1.");
-  }
+function supportedVersion(value: unknown): value is FormatVersion {
+  if (value === 1) return true;
+  if (typeof value !== "string" || value.length > 20) return false;
+  const match = /^1\.[01]\.(0|[1-9][0-9]*)$/.exec(value);
+  return match !== null && match[0] === value && Number.isSafeInteger(Number(match[1]));
+}
+
+function checkHeader(
+  context: Validation, record: Mapping, path: string, kind: "instrument" | "song",
+): FormatVersion | undefined {
   if (record.kind !== kind) {
     context.fail("INVALID_KIND", property(path, "kind"), `Expected a ${kind} document.`);
   }
+  if (supportedVersion(record.version)) return record.version;
+  context.fail("INVALID_VERSION", property(path, "version"), "Expected an explicit supported YAML format version (legacy integer 1 or stable 1.0.x or 1.1.x).");
+  return undefined;
 }
 
 function envelope(context: Validation, record: Mapping, path: string): AmplitudeEnvelope {
@@ -237,7 +247,7 @@ function readInstrument(context: Validation, value: unknown, path: string): Inst
   const record = context.record(value, path, [
     "version", "kind", "name", "oscillators", "ampEnvelope", "gain", "filter", "pitchEnvelope", "filterEnvelope", "lfos",
   ]);
-  checkHeader(context, record, path, "instrument");
+  const version = checkHeader(context, record, path, "instrument");
   const oscillatorPath = property(path, "oscillators");
   const oscillators = Object.freeze(context.list(record.oscillators, oscillatorPath, 3)
     .map((item, index) => oscillator(context, item, `${oscillatorPath}[${index}]`)));
@@ -263,7 +273,7 @@ function readInstrument(context: Validation, value: unknown, path: string): Inst
       .map((item, index) => lfo(context, item, `${lfoPath}[${index}]`, !!filter, hasPulse)));
   }
   return Object.freeze({
-    version: 1, kind: "instrument",
+    version: version ?? FORMAT_VERSION, kind: "instrument",
     name: context.string(record.name, property(path, "name")),
     oscillators, ampEnvelope,
     gain: context.optionalNumber(record, path, "gain", 0.7, 0, 1),
@@ -469,14 +479,119 @@ function delayOptions(context: Validation, value: unknown): Delay {
   });
 }
 
+function readMarkers(
+  context: Validation, value: unknown, sequence: Song["sequence"], patterns: Song["patterns"],
+): NonNullable<Song["markers"]> {
+  const positions = new Map<string, string>();
+  return context.map(value, "markers", 256, (item, path, id): SongMarker => {
+    const record = context.record(item, path, ["entry", "row"]);
+    const entry = context.requiredNumber(record, path, "entry", 0, Math.max(0, sequence.length - 1), true);
+    const rows = patterns[sequence[entry]]?.rows ?? 1;
+    const row = context.requiredNumber(record, path, "row", 0, rows - 1, true);
+    if (record.entry === entry && record.row === row) {
+      const position = `${entry}:${row}`;
+      const previous = positions.get(position);
+      if (previous !== undefined) {
+        context.fail("DUPLICATE_MARKER", path, `Marker "${previous}" already identifies sequence entry ${entry}, row ${row}.`);
+      } else {
+        positions.set(position, id);
+      }
+    }
+    return Object.freeze({ entry, row });
+  });
+}
+
+function readRoute(
+  context: Validation, record: Mapping, path: string, patterns: Song["patterns"], markers: Song["markers"],
+): SceneRoute {
+  const bridge = Object.hasOwn(record, "bridge") ? context.id(record.bridge, property(path, "bridge")) : undefined;
+  const target = Object.hasOwn(record, "target") ? context.id(record.target, property(path, "target")) : undefined;
+  if (bridge && !Object.hasOwn(patterns, bridge)) {
+    context.fail("UNKNOWN_PATTERN", property(path, "bridge"), `Bridge pattern "${bridge}" is not declared.`);
+  }
+  if (target && !Object.hasOwn(markers ?? noMapping, target)) {
+    context.fail("UNKNOWN_MARKER", property(path, "target"), `Target marker "${target}" is not declared.`);
+  }
+  return { ...(bridge !== undefined && { bridge }), ...(target !== undefined && { target }) };
+}
+
+function readScenes(
+  context: Validation, value: unknown, tracks: Song["tracks"], patterns: Song["patterns"],
+  sequence: Song["sequence"], markers: Song["markers"],
+): NonNullable<Song["scenes"]> {
+  const layerIds = new Set(Object.values(tracks).map((track) => track.layer));
+  const sequenceIds = new Set(sequence);
+  return context.map(value, "scenes", 64, (item, path): SongScene => {
+    const record = context.record(item, path, ["at", "layers", "variations", "fadeSeconds", "bridge", "target", "exits"]);
+    if (Object.keys(record).length === 0) context.fail("INVALID_COUNT", path, "A scene requires at least one field.");
+    const at = Object.hasOwn(record, "at")
+      ? context.choice(record.at, property(path, "at"), ["beat", "bar", "pattern"])
+      : undefined;
+    const fadeSeconds = Object.hasOwn(record, "fadeSeconds")
+      ? context.number(record.fadeSeconds, property(path, "fadeSeconds"), 0, 30)
+      : undefined;
+    const layers = Object.hasOwn(record, "layers")
+      ? context.map(record.layers, property(path, "layers"), 64, (gain, gainPath, id) => {
+        if (!layerIds.has(id)) context.fail("UNKNOWN_LAYER", gainPath, `Layer "${id}" is not declared by any track.`);
+        return context.number(gain, gainPath, 0, 1);
+      })
+      : undefined;
+    const variations = Object.hasOwn(record, "variations")
+      ? context.map(record.variations, property(path, "variations"), 256, (item, variationPath, id) => {
+        const alternative = context.id(item, variationPath);
+        if (!sequenceIds.has(id)) {
+          context.fail("UNKNOWN_PATTERN", variationPath, `Pattern "${id}" does not appear in the sequence.`);
+        }
+        if (alternative && !Object.hasOwn(patterns, alternative)) {
+          context.fail("UNKNOWN_PATTERN", variationPath, `Variation pattern "${alternative}" is not declared.`);
+        } else if (patterns[alternative] && patterns[id] && patterns[alternative].rows !== patterns[id].rows) {
+          context.fail("INVALID_VARIATION", variationPath, "A variation must have the same row count as its sequence pattern.");
+        }
+        return alternative;
+      })
+      : undefined;
+    const exitsPath = property(path, "exits");
+    const exits = Object.hasOwn(record, "exits")
+      ? context.map(record.exits, exitsPath, 256, (item, exitPath, id) => {
+        if (!Object.hasOwn(markers ?? noMapping, id)) {
+          context.fail("UNKNOWN_MARKER", exitPath, `Exit marker "${id}" is not declared.`);
+        }
+        const exit = context.record(item, exitPath, ["bridge", "target"]);
+        if (!Object.hasOwn(exit, "bridge") && !Object.hasOwn(exit, "target")) {
+          context.fail("REQUIRED_FIELD", exitPath, "An exit requires a bridge or target.");
+        }
+        return Object.freeze(readRoute(context, exit, exitPath, patterns, markers));
+      })
+      : undefined;
+    if (at && exits) context.fail("INVALID_COMBINATION", exitsPath, "Use exits or a transition grid specified by at.");
+    return Object.freeze({
+      ...readRoute(context, record, path, patterns, markers),
+      ...(at !== undefined && { at }),
+      ...(fadeSeconds !== undefined && { fadeSeconds }),
+      ...(layers && { layers }),
+      ...(variations && { variations }),
+      ...(exits && { exits }),
+    });
+  });
+}
+
+const adaptiveFields = ["beatsPerBar", "markers", "scenes"];
+
 function songModel<Asset extends Instrument | string>(
   context: Validation, value: unknown, readAsset: (value: unknown, path: string) => Asset,
 ): Song & { readonly instruments: Readonly<Record<string, Asset>> } {
   const record = context.record(value, "", [
     "version", "kind", "title", "bpm", "rowsPerBeat", "seed", "gain", "instruments", "tracks", "patterns",
-    "sequence", "loop", "delay",
+    "sequence", "loop", "delay", ...adaptiveFields,
   ]);
-  checkHeader(context, record, "", "song");
+  const version = checkHeader(context, record, "", "song");
+  if (version === 1 || version?.startsWith("1.0.")) {
+    for (const field of adaptiveFields) {
+      if (Object.hasOwn(record, field)) {
+        context.fail("INVALID_VERSION", field, `"${field}" requires YAML format version 1.1.x. Set version to "${FORMAT_VERSION}".`);
+      }
+    }
+  }
   const instruments = context.map(record.instruments, "instruments", 128, readAsset);
   const delay = Object.hasOwn(record, "delay") ? delayOptions(context, record.delay) : undefined;
   const tracks = context.map(record.tracks, "tracks", 64, (item, path) =>
@@ -491,8 +606,13 @@ function songModel<Asset extends Instrument | string>(
     return id;
   }));
   const loop = Object.hasOwn(record, "loop") ? loopOptions(context, record.loop, sequence.length) : undefined;
+  const beatsPerBar = Object.hasOwn(record, "beatsPerBar")
+    ? context.number(record.beatsPerBar, "beatsPerBar", 1, 16, true)
+    : undefined;
+  const markers = Object.hasOwn(record, "markers") ? readMarkers(context, record.markers, sequence, patterns) : undefined;
+  const scenes = Object.hasOwn(record, "scenes") ? readScenes(context, record.scenes, tracks, patterns, sequence, markers) : undefined;
   return Object.freeze({
-    version: 1, kind: "song",
+    version: version ?? FORMAT_VERSION, kind: "song",
     title: context.string(record.title, "title"),
     bpm: context.requiredNumber(record, "", "bpm", 30, 300),
     rowsPerBeat: context.optionalNumber(record, "", "rowsPerBeat", 4, 1, 16, true),
@@ -501,6 +621,9 @@ function songModel<Asset extends Instrument | string>(
     instruments, tracks, patterns, sequence,
     ...(loop && { loop }),
     ...(delay && { delay }),
+    ...(beatsPerBar !== undefined && { beatsPerBar }),
+    ...(markers && { markers }),
+    ...(scenes && { scenes }),
   });
 }
 

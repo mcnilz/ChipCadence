@@ -6,6 +6,8 @@ All three entries ship TypeScript declarations. The root entry works without DOM
 
 ## Authoring
 
+`LIBRARY_VERSION` is the package SemVer. `FORMAT_VERSION` is the current YAML SemVer. Run `chipcadence --version --json` for both. `inspectSong(song).formatVersion` reports the individual document's format, interpreting legacy integer 1 as `1.0.0`. Inspection also lists scene and marker IDs, beats per bar, and the base arrangement's duration and note counts.
+
 | API | Result |
 |---|---|
 | `parseYaml(source, file?)` | `{ ok: true, value, locations }` or `{ ok: false, diagnostics }`. Source locations use one-based lines and columns. |
@@ -32,7 +34,20 @@ Block outputs are equal-length, non-overlapping `Float32Array` channels. Frame 0
 
 - Use `setLoop(enabled)` to change whether the marked region wraps at its next seam.
 - Use `setTrackGain(track, gain, seconds?)`, `setLayerGain(layer, gain, seconds?)` and `setSolo(layerOrNull)` for session mixing. Gains are linear 0–1. Session mix changes ramp over five milliseconds by default. At zero layer gain, notes and the transport continue.
-- Use `crossfade(song, seconds)` for an equal-power transition. The target starts at its beginning as soon as the command takes effect. There is no beat or bar synchronization across songs. Use layers of one song for changes that must preserve musical position. Durations range from zero to 30 seconds. Zero uses a five-millisecond ramp. A crossfade in progress must finish before another starts.
+- Use `crossfade(song, seconds, at?)` for an equal-power transition. Omit `at` for immediate playback. During playback, `"beat"`, `"bar"` or `"pattern"` schedules frame zero of the target on a source boundary. Each song keeps its own tempo. Durations range from zero to 30 seconds. Zero uses a five-millisecond ramp. Wait for the current scheduled or active crossfade to finish before starting another.
 - Use `playSfx(song)` to start an independent one-shot. The mixer allows four SFX sessions of eight voices each and two music sessions of 32 voices each. Use `setMusicGain`, `setSfxGain` and `setGain` for the music, SFX and final output respectively.
 
-`createPlayer({ workletUrl?, context?, onState?, onDiagnostic? })` is the browser facade for the same controls. `play()` and `playSfx(song)` return promises and can initialize audio when called from a user gesture. `crossfade(song, seconds)` resolves when the worklet accepts the target. Port state updates are asynchronous. Pass a custom worklet URL when your host serves the worklet at a separate location, and close the player with `await player.dispose()`. A caller-owned AudioContext stays open. Use the [standalone browser integration](../examples/integration/) for working controls.
+`createPlayer({ workletUrl?, context?, onState?, onDiagnostic?, onMarker? })` is the browser facade for the same controls. `play()` and `playSfx(song)` return promises and can initialize audio when called from a user gesture. `crossfade(song, seconds, at?)` resolves when the worklet starts the target. Stopping before that boundary rejects the promise. State updates are asynchronous. Close the player with `await player.dispose()`. A caller-owned AudioContext stays open.
+
+### Room changes and cues
+
+The [room score](../examples/game/rooms.yaml) demonstrates [scene and marker definitions](FORMAT.md#markers-and-adaptive-scenes). The renderer, mixer and player expose these controls.
+
+- `setScene(id)` selects the starting arrangement before the first rendered frame. During playback the scene waits for its grid or next eligible marker. Until then, a newer request replaces the old one. Requesting the current scene cancels a pending departure. A bridge already playing finishes, then the latest request can take the next eligible exit. A loop must contain a reachable exit for repeated transitions.
+- A variation follows the original row, preserving tempo, voice releases and delay. A jump or inserted pattern releases currently held notes. Notes before the destination row are never retriggered. Write a new attack at the landing if needed. Scene layer ramps multiply manual layer, track and solo controls. A scene's omitted layers return to unity.
+- `playCue(pattern, at = "beat", mode = "insert")` uses an existing pattern. An insert plays once, then resumes at the row that was about to play. An overlay keeps the arrangement moving, with underlying notes dispatched first. Both use music voices, layers and the music bus. For an independent one-shot use `playSfx`. In the browser request cues after `await player.play()`.
+- The tracker keeps one pending scene and one pending cue. Cues wait while a bridge or another cue plays. A simultaneous scene request is evaluated first. Playback stops accepting future changes when the arrangement ends. Beat and bar grids count absolute rows from frame zero, including repeated and inserted rows. A request can use the current boundary until its first sample has been rendered.
+
+Read `state.entry`, `row`, `pattern`, `scene`, `pendingScene`, `bridge`, `cue`, `pendingCue`, `pendingCrossfade` and `crossfading` for UI feedback. During an insert or bridge the pattern and row describe the insert and the entry identifies the return destination. `musicalFrames` describes the nominal arrangement. Runtime inserts and loops can extend playback.
+
+Both mixer and player accept `onMarker({ id, frame, entry, row })`. It fires when the primary arrangement actually plays a marked row, including loop repeats and target landings. An exit replaced by a bridge does not fire. The mixer callback runs during rendering, so keep it short and defer control changes. Browser callbacks arrive after the audio block. Use them for game feedback and use the audio grid for timing. The [game example](../examples/game/) shows both.

@@ -12,6 +12,7 @@ export interface SongRendererOptions {
 
 interface LayerMix {
   readonly gain: GainRamp;
+  readonly scene: GainRamp;
   readonly solo: GainRamp;
 }
 
@@ -73,14 +74,14 @@ function makeRenderer(
   for (const [id, track] of Object.entries(song.tracks)) {
     let layer = layers.get(track.layer);
     if (!layer) {
-      layer = { gain: new GainRamp(), solo: new GainRamp() };
+      layer = { gain: new GainRamp(), solo: new GainRamp(), scene: new GainRamp() };
       layers.set(track.layer, layer);
     }
     const patch = new VoicePatch(song.instruments[track.instrument], sampleRate, track.gain, track.pan, track.delaySend);
     tracks.set(id, { patch, gain: new GainRamp(), layer });
   }
   const trackMixes = [...tracks.values()];
-  const layerMixes = [...layers.values()];
+  const layerMixes = [...layers.entries()];
   const delay = song.delay === undefined ? undefined : new StereoDelay(song.delay, sampleRate);
   const cursor = compiled.createCursor();
   const endRampFrames = Math.min(tailFrames, fadeFrames(0, sampleRate));
@@ -89,6 +90,7 @@ function makeRenderer(
   let frame = 0;
   let leftSample = 0;
   let rightSample = 0;
+  let appliedScene: string | undefined;
 
   function ramp(control: GainRamp, gain: number, seconds: number): void {
     const frames = fadeFrames(seconds, sampleRate);
@@ -101,17 +103,34 @@ function makeRenderer(
       leftSample = rightSample = 0;
       return;
     }
+    let note = cursor.takeNote(frame);
+    if (frame === cursor.rowStartFrame) {
+      if (frame === cursor.releaseFrame) pool.releaseAll(frame);
+      musicalEnd = cursor.musicalEndFrame ?? Infinity;
+      if (cursor.scene !== appliedScene) {
+        appliedScene = cursor.scene;
+        const scene = appliedScene ? song.scenes![appliedScene] : undefined;
+        const frames = frame === 0 ? 0 : fadeFrames(scene?.fadeSeconds ?? 0.05, sampleRate);
+        for (let index = 0; index < layerMixes.length; index++) {
+          const pair = layerMixes[index];
+          pair[1].scene.set(scene?.layers?.[pair[0]] ?? 1, frames);
+        }
+        rampEnd = Math.max(rampEnd, frame + Math.max(1, frames));
+      }
+    }
     if (frame < rampEnd) {
       for (let index = 0; index < layerMixes.length; index++) {
-        layerMixes[index].gain.advance();
-        layerMixes[index].solo.advance();
+        const layer = layerMixes[index][1];
+        layer.gain.advance();
+        layer.solo.advance();
+        layer.scene.advance();
       }
       for (let index = 0; index < trackMixes.length; index++) {
         const { patch, gain, layer } = trackMixes[index];
-        patch.mixGain = gain.advance() * layer.gain.value * layer.solo.value;
+        patch.mixGain = gain.advance() * layer.gain.value * layer.scene.value * layer.solo.value;
       }
     }
-    for (let note = cursor.takeNote(frame); note !== undefined; note = cursor.takeNote(frame)) {
+    for (; note !== undefined; note = cursor.takeNote(frame)) {
       pool.start(tracks.get(note.track)!.patch, frame, note.endFrame, note.midiNote, note.velocity, framesPerRow, note.effects);
     }
     pool.mix(frame);
@@ -128,7 +147,17 @@ function makeRenderer(
     get frame() { return frame; },
     get musicalFrames() { return compiled.musicalFrames; },
     get elapsedMusicalFrames() { return Math.min(frame, musicalEnd); },
+    get musicalEndFrame() { return musicalEnd === Infinity ? undefined : musicalEnd; },
+    nextBoundaryFrame: cursor.nextBoundaryFrame,
     get position() { return cursor.position(frame); },
+    get scene() { return cursor.scene; },
+    get pendingScene() { return cursor.pendingScene; },
+    get bridge() { return cursor.bridge; },
+    get marker() { return cursor.marker; },
+    get cue() { return cursor.cue; },
+    get pendingCue() { return cursor.pendingCue; },
+    playCue: cursor.playCue,
+    setScene: cursor.setScene,
     get finished() { return frame >= musicalEnd + tailFrames; },
     get stolenVoices() { return pool.steals; },
     get activeVoices() { return pool.activeVoices; },

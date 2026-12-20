@@ -1,4 +1,4 @@
-# ChipCadence format v1
+# ChipCadence YAML format 1.1.0
 
 The [minimal song](../examples/minimal/song.yaml) exercises the YAML-to-WAV path. The [retro song](../examples/planning/song.yaml) and [instrument showcase](../examples/timbres/song.yaml) demonstrate expressive patches and tracker effects. Browser and CLI use the same format validator.
 
@@ -24,7 +24,9 @@ The format accepts up to 256 KiB per source and 4 MiB of loaded source, nesting 
 
 ## 2. Shared conventions
 
-- `version: 1` is a required integer. `kind: instrument` or `kind: song` is required. Reject unrecognized versions/kinds.
+- `version` is required on every song and instrument. Use the Semantic Version `1.1.0` for new files. The YAML format version is independent of the library package version.
+- The reader accepts stable `1.0.x` and `1.1.x` versions. The patch is a nonnegative safe integer without leading zeros. The legacy integer `1` has the semantics of `1.0.0`. Unknown major or minor versions, prerelease suffixes and build metadata are rejected.
+- Use `kind: instrument` for instruments and `kind: song` for songs.
 - IDs match map keys and are case-sensitive.
 - All numeric bounds below are inclusive unless noted. Values must be finite.
 - Time in synthesis uses seconds; song durations use musical rows; frequency uses Hz; pitch offsets use cents (100 cents = a semitone); gains/velocity are linear amplitude; pan -1 = left, +1 = right.
@@ -34,7 +36,7 @@ The format accepts up to 256 KiB per source and 4 MiB of loaded source, nesting 
 ## 3. Instrument document
 
 ```yaml
-version: 1
+version: 1.1.0
 kind: instrument
 name: "Soft pulse lead"
 oscillators:
@@ -63,7 +65,7 @@ lfos:
 
 | Key | Type/range | Default |
 |---|---|---|
-| version | integer 1 | required |
+| version | supported YAML format version | required |
 | kind | instrument | required |
 | name | string, 1–128 chars | required |
 | oscillators | list of 1–3 oscillator mappings | required |
@@ -115,7 +117,7 @@ Required `target`, `rateHz` (0.1–30), `depth` (see below); optional `wave`: si
 A song contains instruments (references or inline), logical tracks, reusable patterns and order list. Use compact sparse notation for ordinary notes. Use the structured form when effects are required.
 
 ```yaml
-version: 1
+version: 1.1.0
 kind: song
 title: "Example"
 bpm: 120
@@ -150,11 +152,12 @@ loop:
 
 | Key | Type/range | Default |
 |---|---|---|
-| version | integer 1 | required |
+| version | supported YAML format version | required |
 | kind | song | required |
 | title | string, 1–128 chars | required |
 | bpm | 30–300 | required |
 | rowsPerBeat | integer 1–16 | 4 |
+| beatsPerBar | integer 1–16 | 4 |
 | seed | integer 0–4294967295 | 1 |
 | gain | 0–1, session initial gain | 0.7 |
 | instruments | map of IDs to relative ref or inline instrument | required, nonempty |
@@ -163,8 +166,10 @@ loop:
 | sequence | list of pattern IDs in playback order | required, nonempty |
 | loop | mapping below | no runtime loop region |
 | delay | mapping below | disabled |
+| markers | map of 1–256 IDs to sequence positions | omitted |
+| scenes | map of 1–64 IDs to adaptive scenes | omitted |
 
-An external instrument is a relative path to an instrument document. No remote URLs, absolute paths, traversal above authorized root or arbitrary include statements. Inline instrument mappings contain the same full fields as standalone instruments including version and kind. References are relative to the owning song; for a bundled document all definitions are inline. Preserve instrument IDs and order on bundle. A song must not reference another song as an instrument.
+An external instrument is a relative path to an instrument document. No remote URLs, absolute paths, traversal above authorized root or arbitrary include statements. Inline instrument mappings contain the same full fields as standalone instruments including version and kind. Each instrument declares its own supported version, independent of the song and other instruments. References are relative to the owning song. A bundled document inlines every instrument and preserves IDs, order, and declared versions. A song must not reference another song as an instrument.
 
 ### Track
 
@@ -224,6 +229,55 @@ Required `timeSeconds` 0.01–2; optional `feedback` 0–0.95 default 0.25; opti
 `start`: zero-based sequence index, inclusive. `end`: exclusive index > start and <= sequence length. At playback, after the last row of sequence entry end-1, perform the first row of start without inserting a sample. If loop is disabled, play all entries once, including any outro. If loop enabled, play intro and repeat region indefinitely until stopped or loop disabled; disabling continues through the end of the current region and then outro. Rendered loops are finite as specified in SPEC.md. No resetting effect state at the loop seam.
 
 The CLI can render multiple passes of just the region with `render song.yaml -o cue.wav --loops 3`. It plays entries before `start` once, entries from `start` through `end - 1` three times, then entries starting at `end` once. `inspect song.yaml --audio --loops 3 --json` reports both the one-pass arrangement duration and the rendered duration including the tail.
+
+### Markers and adaptive scenes
+
+The `beatsPerBar`, `markers`, and `scenes` fields require a song version of `1.1.0` or a compatible `1.1.x` patch version.
+
+A marker names a position in the arrangement. It requires a zero-based sequence index `entry` and a zero-based `row` within the pattern at that index. Each position may have one marker. If a pattern appears in several sequence entries, each entry has its own positions.
+
+A scene describes changes that a game can request during playback. Each scene must contain at least one of the following fields.
+
+| Key | Type/range | Playback behavior when omitted |
+|---|---|---|
+| at | `beat`, `bar`, or `pattern` | `bar` for a scene without `exits` |
+| layers | map of 1–64 declared layer IDs to gains from 0 to 1 | unity scene gain for every layer |
+| variations | map of 1–256 sequence pattern IDs to alternate pattern IDs | use the original patterns |
+| fadeSeconds | seconds, 0–30 | 0.05 |
+| bridge | declared pattern ID | continue without a bridge |
+| target | declared marker ID | continue in the arrangement without jumping to a marker |
+| exits | map of 1–256 source marker IDs to routes | use the transition grid |
+
+Beat and bar grids use `rowsPerBeat` and `beatsPerBar`. Use `at: pattern` for pattern boundaries. A scene can specify either `at` or `exits`. Each exit waits for its source marker and specifies a `bridge`, a `target`, or both. An exit field takes precedence over the same field on the scene. The scene supplies any omitted route field. A bridge plays once before playback continues at the target, if specified.
+
+Each variation key must appear in `sequence`. The alternate may be outside the sequence and must have the same number of rows as the original. A layer gain change keeps that layer on the musical clock. A scene with only `at` restores original patterns and unity scene gains at the selected grid.
+
+```yaml
+beatsPerBar: 4
+markers:
+  landing:
+    entry: 0
+    row: 0
+  turn:
+    entry: 1
+    row: 12
+scenes:
+  calm:
+    at: bar
+  alert:
+    at: beat
+    layers:
+      drums: 0.75
+    variations:
+      phrase: alertPhrase
+  break:
+    bridge: fill
+    exits:
+      turn:
+        target: landing
+```
+
+In this excerpt, declare `drums` on at least one track, include `phrase` in the sequence, give `alertPhrase` the same row count as `phrase`, and declare `fill` as a bridge pattern.
 
 ## 5. Packaging and diagnostics
 

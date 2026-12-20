@@ -1,7 +1,8 @@
-import type { AudioMixerState } from "../audio-mixer.js";
-import type { ResolvedSong } from "../format/model.js";
+import type { AudioMixerState, MarkerEvent } from "../audio-mixer.js";
+import type { ResolvedSong, TransitionGrid } from "../format/model.js";
 import { validateResolvedSong } from "../format/validate.js";
 import type { Diagnostic } from "../format/yaml.js";
+import type { CueMode } from "../tracker.js";
 
 export type PlayerStatus = AudioMixerState["status"] | "error";
 
@@ -28,13 +29,17 @@ export type PlayerCommand =
   | { readonly type: "trackGain" | "layerGain"; readonly revision: number; readonly id: string;
       readonly gain: number; readonly seconds: number }
   | { readonly type: "solo"; readonly revision: number; readonly layer: string | null }
+  | { readonly type: "scene"; readonly revision: number; readonly id: string }
+  | { readonly type: "cue"; readonly revision: number; readonly pattern: string;
+      readonly at: TransitionGrid; readonly mode: CueMode }
   | { readonly type: "crossfade"; readonly revision: number; readonly request: number;
-      readonly song: unknown; readonly seconds: number }
+      readonly song: unknown; readonly seconds: number; readonly at?: TransitionGrid }
   | { readonly type: "playSfx"; readonly song: unknown }
   | { readonly type: "dispose" };
 
 export type ProcessorMessage =
   | { readonly type: "state"; readonly revision: number; readonly state: PlayerState }
+  | { readonly type: "marker"; readonly revision: number; readonly event: MarkerEvent }
   | { readonly type: "diagnostic"; readonly revision: number; readonly diagnostic: Diagnostic }
   | { readonly type: "crossfade"; readonly revision: number; readonly request: number; readonly error?: string };
 
@@ -48,6 +53,14 @@ export function isGain(value: unknown): value is number {
 
 export function isFadeDuration(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 30;
+}
+
+export function isTransitionGrid(value: unknown): value is TransitionGrid {
+  return value === "beat" || value === "bar" || value === "pattern";
+}
+
+export function isCueMode(value: unknown): value is CueMode {
+  return value === "insert" || value === "overlay";
 }
 
 function isUnsignedInteger(value: unknown): value is number {
@@ -89,10 +102,23 @@ export function readCommand(value: unknown): PlayerCommand | undefined {
         return { type: value.type, revision: value.revision, layer: value.layer };
       }
       break;
+    case "scene":
+      if (isUnsignedInteger(value.revision) && typeof value.id === "string") {
+        return { type: value.type, revision: value.revision, id: value.id };
+      }
+      break;
+    case "cue":
+      if (isUnsignedInteger(value.revision) && typeof value.pattern === "string" &&
+          isTransitionGrid(value.at) && isCueMode(value.mode)) {
+        return { type: value.type, revision: value.revision, pattern: value.pattern, at: value.at, mode: value.mode };
+      }
+      break;
     case "crossfade":
       if (isUnsignedInteger(value.revision) && isUnsignedInteger(value.request) &&
-          isRecord(value.song) && isFadeDuration(value.seconds)) {
-        return { type: value.type, revision: value.revision, request: value.request, song: value.song, seconds: value.seconds };
+          isRecord(value.song) && isFadeDuration(value.seconds) &&
+          (value.at === undefined || isTransitionGrid(value.at))) {
+        return { type: value.type, revision: value.revision, request: value.request,
+          song: value.song, seconds: value.seconds, at: value.at };
       }
       break;
     case "playSfx":
@@ -109,23 +135,39 @@ function isStatus(value: unknown): value is PlayerStatus {
     value === "stopped" || value === "ended" || value === "error" || value === "disposed";
 }
 
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === "string";
+}
+
 export function readMessage(value: unknown): ProcessorMessage | undefined {
   if (!isRecord(value) || !isUnsignedInteger(value.revision)) return undefined;
   if (value.type === "state" && isRecord(value.state)) {
-    const { status, frame, musicalFrames, sampleRate, pattern, looping, activeSfx, crossfading, stolenVoices } = value.state;
+    const { status, frame, musicalFrames, sampleRate, pattern, looping, activeSfx, crossfading, stolenVoices,
+      pendingCrossfade, scene, pendingScene, cue, pendingCue, bridge, row, entry } = value.state;
     if (isStatus(status) && isUnsignedInteger(frame) && isUnsignedInteger(musicalFrames) &&
-        isUnsignedInteger(sampleRate) && (pattern === undefined || typeof pattern === "string") &&
+        isUnsignedInteger(sampleRate) && isOptionalString(pattern) &&
         typeof looping === "boolean" && isUnsignedInteger(activeSfx) && typeof crossfading === "boolean" &&
-        isUnsignedInteger(stolenVoices)) {
+        isUnsignedInteger(stolenVoices) && (pendingCrossfade === undefined || typeof pendingCrossfade === "boolean") &&
+        isOptionalString(scene) && isOptionalString(pendingScene) && isOptionalString(cue) &&
+        isOptionalString(pendingCue) && isOptionalString(bridge) && (row === undefined || isUnsignedInteger(row)) &&
+        (entry === undefined || isUnsignedInteger(entry))) {
       return {
         type: value.type, revision: value.revision,
-        state: { status, frame, musicalFrames, sampleRate, pattern, looping, activeSfx, crossfading, stolenVoices },
+        state: { status, frame, musicalFrames, sampleRate, pattern, looping, activeSfx, crossfading, stolenVoices,
+          pendingCrossfade, scene, pendingScene, cue, pendingCue, bridge, row, entry },
       };
     }
   }
   if (value.type === "crossfade" && isUnsignedInteger(value.request) &&
       (value.error === undefined || typeof value.error === "string")) {
     return { type: value.type, revision: value.revision, request: value.request, error: value.error };
+  }
+  if (value.type === "marker" && isRecord(value.event)) {
+    const { id, frame, entry, row } = value.event;
+    if (typeof id === "string" && id.length > 0 && isUnsignedInteger(frame) &&
+        isUnsignedInteger(entry) && isUnsignedInteger(row)) {
+      return { type: value.type, revision: value.revision, event: { id, frame, entry, row } };
+    }
   }
   if (value.type === "diagnostic" && isRecord(value.diagnostic)) {
     const { severity, code, message } = value.diagnostic;

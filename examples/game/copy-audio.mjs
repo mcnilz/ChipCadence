@@ -17,6 +17,7 @@ await copyFile(join(dist, "../LICENSE"), join(target, "LICENSE.txt"));
 const assets = join(web, "audio");
 await mkdir(assets, { recursive: true });
 for (const [name, source] of Object.entries({
+  rooms: "game/rooms.yaml",
   harbour: "planning/song.yaml",
   cave: "timbres/song.yaml",
   door: "sfx/door.yaml",

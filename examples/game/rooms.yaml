@@ -1,0 +1,132 @@
+version: "1.1.0"
+kind: song
+title: "Rooms of Light"
+bpm: 120
+rowsPerBeat: 4
+beatsPerBar: 4
+seed: 73
+gain: 0.6
+instruments:
+  lead: instruments/lead.yaml
+  bass: instruments/bass.yaml
+tracks:
+  bass:
+    instrument: bass
+    gain: 0.45
+    layer: foundation
+  lead:
+    instrument: lead
+    gain: 0.42
+    layer: colour
+patterns:
+  theme:
+    rows: 16
+    tracks:
+      bass:
+        - "0 D3 3"
+        - "4 A2 3"
+        - "8 F3 3"
+        - "12 A2 3"
+      lead:
+        - "0 D4 2"
+        - "3 F4 2"
+        - "6 A4 3"
+        - "10 G4 2"
+        - "13 F4 3"
+  gardenTheme:
+    rows: 16
+    tracks:
+      bass:
+        - "0 D3 3"
+        - "4 A2 3"
+        - "8 F3 3"
+        - "12 A2 3"
+      lead:
+        - "0 A4 2"
+        - "4 C5 2"
+        - "7 D5 3"
+        - "12 A4 3"
+  vaultTheme:
+    rows: 16
+    tracks:
+      bass:
+        - "0 D3 4"
+        - "8 C3 4"
+      lead:
+        - "2 D4 3"
+        - "8 E4 3"
+        - "13 A3 2"
+  bridgeGarden:
+    rows: 4
+    tracks:
+      lead:
+        - "0 F4 1"
+        - "1 A4 1"
+        - "2 C5 2"
+  bridgeVault:
+    rows: 4
+    tracks:
+      lead:
+        - "0 A4 1"
+        - "1 F4 1"
+        - "2 D4 2"
+  cue:
+    rows: 4
+    tracks:
+      lead:
+        - "0 D5 1"
+        - "1 F5 1"
+        - "2 A5 2"
+sequence:
+  - theme
+loop:
+  start: 0
+  end: 1
+markers:
+  north:
+    entry: 0
+    row: 0
+  south:
+    entry: 0
+    row: 8
+scenes:
+  atrium:
+    exits:
+      north:
+        bridge: bridgeGarden
+        target: south
+      south:
+        bridge: bridgeVault
+        target: north
+    layers:
+      foundation: 1
+      colour: 1
+    fadeSeconds: 0.3
+  garden:
+    exits:
+      north:
+        bridge: bridgeGarden
+        target: south
+      south:
+        bridge: bridgeGarden
+        target: north
+    variations:
+      theme: gardenTheme
+    layers:
+      foundation: 0.7
+      colour: 1
+    fadeSeconds: 0.3
+  vault:
+    exits:
+      north:
+        bridge: bridgeVault
+        target: south
+      south:
+        bridge: bridgeVault
+        target: north
+    variations:
+      theme: vaultTheme
+    layers:
+      foundation: 1
+      colour: 0.6
+    fadeSeconds: 0.3

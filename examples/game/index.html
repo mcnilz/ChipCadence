@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ChipCadence · Room audio</title>
+  <title>Rooms of Light · ChipCadence</title>
   <script type="importmap">
     {
       "imports": {
@@ -12,64 +12,144 @@
       }
     }
   </script>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui; color: #edf2ff; background: #101426 }
+    body { max-width: 720px; margin: auto; padding: clamp(18px, 5vw, 52px) }
+    h1 { font-size: clamp(2.25rem, 7vw, 3.8rem); line-height: 1; letter-spacing: -.05em; margin: .25em 0 }
+    h2 { font-size: 1.1rem; margin: 0 0 .75em }
+    p { margin: .5em 0 1em; color: #b6bfd5 }
+    small, output { font: .85rem/1.6 ui-monospace, monospace; color: #a7e6d3 }
+    small { text-transform: uppercase; letter-spacing: .15em }
+    header, section { padding: 20px 0; border-top: 1px solid #343e5c }
+    header { background: #1c2239; border-radius: 14px; padding: 20px; margin: 24px 0; border: 0 }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px }
+    button { font: inherit; background: #303c5b; color: #fff; border: 1px solid transparent; border-radius: 8px; padding: 10px 16px; cursor: pointer }
+    button:hover:enabled { border-color: #a7e6d3 }
+    button[aria-pressed=true], #play { color: #102a29; background: #a7e6d3 }
+    button.pending { border-color: #ffd894; color: #ffd894 }
+    button:disabled { opacity: .48; cursor: default }
+    output { display: block; min-height: 1.6em; margin-top: 12px }
+    #position { color: #b6bfd5; font-variant-numeric: tabular-nums; margin: 4px 0 0 }
+    [role=alert] { color: #ffb6ad; margin: 0 }
+  </style>
 </head>
 <body>
-  <h1>Room audio</h1>
-  <button id="play" disabled>Start music</button>
-  <button id="layer" disabled>Fade out bass</button>
-  <button id="move" disabled>Change room</button>
-  <button id="door" disabled>Open door</button>
-  <button id="stop" disabled>Stop music</button>
-  <p role="status">Loading music and sound effects…</p>
-  <p role="alert"></p>
+  <small>ChipCadence / adaptive audio</small>
+  <h1>Rooms of Light</h1>
+  <p>Three rooms share one theme. Enter a room to hear the next musical exit lead into a new arrangement.</p>
+  <header>
+    <div class="controls">
+      <button id="play" disabled>Start music</button>
+      <button id="pause" disabled>Pause</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+    <output id="status">Loading score…</output>
+    <p id="position"></p>
+    <p role="alert"></p>
+  </header>
+  <section>
+    <h2>Choose a room</h2>
+    <div class="controls">
+      <button data-room="atrium" disabled>Atrium</button>
+      <button data-room="garden" disabled>Garden</button>
+      <button data-room="vault" disabled>Vault</button>
+    </div>
+    <p>Try changing your mind before the next exit. The latest room wins.</p>
+  </section>
+  <section>
+    <h2>Game actions</h2>
+    <div class="controls">
+      <button id="door" disabled>Open door</button>
+      <button data-cue="insert" disabled>Insert discovery</button>
+      <button data-cue="overlay" disabled>Overlay discovery</button>
+    </div>
+    <p>The door sounds immediately. Discovery plays on the beat, either interrupting the phrase or joining it.</p>
+  </section>
+  <section>
+    <h2>Change score on the next bar</h2>
+    <div class="controls">
+      <button data-song="rooms" disabled>Rooms of Light</button>
+      <button data-song="harbour" disabled>Harbour</button>
+      <button data-song="cave" disabled>Cave</button>
+    </div>
+  </section>
   <script type="module">
     import { prepareGameAudio } from "./js/audio.js";
 
-    const play = document.querySelector("#play");
-    const layer = document.querySelector("#layer");
-    const move = document.querySelector("#move");
-    const door = document.querySelector("#door");
-    const stop = document.querySelector("#stop");
+    const element = id => document.getElementById(id);
+    const rooms = document.querySelectorAll("[data-room]");
+    const scores = document.querySelectorAll("[data-song]");
+    const cues = document.querySelectorAll("[data-cue]");
     const report = error => { document.querySelector("[role=alert]").textContent = error.message; };
-    let room = "harbour";
-    let pending = false;
-    let muted = false;
+    let score = "rooms";
+    let next;
+    let lastMarker;
+
     function show(state) {
-      if (state.status === "stopped") muted = false;
-      document.querySelector("[role=status]").textContent =
-        `${room} · ${state.status} · frame ${state.frame} · ${state.activeSfx} effects` +
-        (state.crossfading ? " · crossfading" : "");
-      move.disabled = pending || state.crossfading || state.status !== "playing";
-      layer.disabled = move.disabled;
-      layer.textContent = (muted ? "Restore " : "Fade out ") + (room === "harbour" ? "bass" : "drums");
+      const playing = state.status === "playing";
+      const inRooms = score === "rooms" && !next;
+      const room = state.scene ?? "atrium";
+      const status = [state.status, score === "rooms" ? room : score];
+      if (state.pendingScene) status.push("next " + state.pendingScene);
+      if (state.bridge) status.push("bridge " + state.bridge);
+      if (state.pendingCue) status.push("cue pending");
+      if (state.cue) status.push("discovery");
+      if (next) status.push("next score " + next);
+      if (state.crossfading) status.push("crossfading");
+      if (state.activeSfx) status.push("door");
+      element("status").textContent = status.join(" · ");
+      const position = [state.pattern, "row " + (state.row ?? 0)];
+      if (inRooms && lastMarker) position.push("last marker " + lastMarker);
+      element("position").textContent = position.join(" · ");
+      element("play").disabled = playing;
+      element("play").textContent = state.status === "paused" ? "Resume" : "Start music";
+      element("pause").disabled = !playing;
+      element("stop").disabled = !playing && state.status !== "paused";
+      for (const button of rooms) {
+        button.disabled = !inRooms || !playing;
+        button.setAttribute("aria-pressed", score === "rooms" && room === button.dataset.room);
+        button.classList.toggle("pending", state.pendingScene === button.dataset.room);
+      }
+      for (const button of cues) button.disabled = !inRooms || !playing;
+      for (const button of scores) {
+        button.disabled = !playing || !!next || state.crossfading || state.pendingCrossfade || score === button.dataset.song;
+        button.setAttribute("aria-pressed", score === button.dataset.song);
+      }
     }
 
     try {
-      const { player, openDoor, enterRoom } = await prepareGameAudio({ onState: show, onDiagnostic: report });
-      play.disabled = door.disabled = stop.disabled = false;
-      play.onclick = () => player.play().catch(report);
-      layer.onclick = () => {
-        muted = !muted;
-        player.setLayerGain(room === "harbour" ? "base" : "drums", muted ? 0 : 1, 0.6);
-        show(player.state);
+      const { player, openDoor, switchSong } = await prepareGameAudio({
+        onState: show,
+        onDiagnostic: report,
+        onMarker(event) { lastMarker = event.id; },
+      });
+      element("play").onclick = () => player.play().catch(report);
+      element("pause").onclick = () => player.pause();
+      element("stop").onclick = () => {
+        lastMarker = undefined;
+        player.stop();
       };
-      stop.onclick = () => player.stop();
-      door.onclick = () => openDoor().catch(report);
-      move.onclick = async () => {
-        const next = room === "harbour" ? "cave" : "harbour";
-        pending = move.disabled = true;
-        try {
-          void openDoor().catch(report);
-          await enterRoom(next);
-          room = next;
-          muted = false;
-        } catch (error) {
-          report(error);
-        } finally {
-          pending = false;
+      element("door").disabled = false;
+      element("door").onclick = () => openDoor().catch(report);
+      for (const button of rooms) button.onclick = () => player.setScene(button.dataset.room);
+      for (const button of cues) button.onclick = () => player.playCue("cue", "beat", button.dataset.cue);
+      for (const button of scores) {
+        button.onclick = async () => {
+          next = button.dataset.song;
           show(player.state);
-        }
-      };
+          try {
+            await switchSong(next);
+            score = next;
+            lastMarker = undefined;
+          } catch (error) {
+            if (!error.message.includes("stopped")) report(error);
+          } finally {
+            next = undefined;
+            show(player.state);
+          }
+        };
+      }
+      show(player.state);
       window.addEventListener("pagehide", event => {
         if (!event.persisted) void player.dispose();
       });

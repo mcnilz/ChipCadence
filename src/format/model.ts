@@ -1,5 +1,8 @@
 import type { AmplitudeEnvelope } from "../synth.js";
 
+export const FORMAT_VERSION = "1.1.0" as const;
+export type FormatVersion = 1 | `1.${0 | 1}.${bigint}`;
+
 export type Wave = "sine" | "triangle" | "sawtooth" | "pulse" | "noise";
 
 export interface Oscillator {
@@ -29,7 +32,7 @@ export interface Lfo {
 }
 
 export interface Instrument {
-  readonly version: 1;
+  readonly version: FormatVersion;
   readonly kind: "instrument";
   readonly name: string;
   readonly oscillators: readonly Oscillator[];
@@ -79,12 +82,33 @@ export interface Delay {
   readonly wet: number;
 }
 
+export interface SongMarker {
+  readonly entry: number;
+  readonly row: number;
+}
+
+export type TransitionGrid = "beat" | "bar" | "pattern";
+
+export interface SceneRoute {
+  readonly bridge?: string;
+  readonly target?: string;
+}
+
+export interface SongScene extends SceneRoute {
+  readonly at?: TransitionGrid;
+  readonly layers?: Readonly<Record<string, number>>;
+  readonly variations?: Readonly<Record<string, string>>;
+  readonly fadeSeconds?: number;
+  readonly exits?: Readonly<Record<string, SceneRoute>>;
+}
+
 export interface Song {
-  readonly version: 1;
+  readonly version: FormatVersion;
   readonly kind: "song";
   readonly title: string;
   readonly bpm: number;
   readonly rowsPerBeat: number;
+  readonly beatsPerBar?: number;
   readonly seed: number;
   readonly gain: number;
   readonly instruments: Readonly<Record<string, Instrument | string>>;
@@ -93,6 +117,8 @@ export interface Song {
   readonly sequence: readonly string[];
   readonly loop?: Loop;
   readonly delay?: Delay;
+  readonly markers?: Readonly<Record<string, SongMarker>>;
+  readonly scenes?: Readonly<Record<string, SongScene>>;
 }
 
 export interface ResolvedSong extends Song {

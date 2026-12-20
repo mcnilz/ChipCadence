@@ -10,19 +10,20 @@ async function readSong(name: string): Promise<ResolvedSong> {
   return song.value;
 }
 
-// Preload before enabling the sound button. Its click must call player.play() directly.
 export async function prepareGameAudio(options: PlayerOptions = {}) {
-  const [harbour, cave, door] = await Promise.all([
-    readSong("harbour"), readSong("cave"), readSong("door"),
+  const [rooms, harbour, cave, door] = await Promise.all([
+    readSong("rooms"), readSong("harbour"), readSong("cave"), readSong("door"),
   ]);
   const player = createPlayer(options);
   player.setMusicGain(0.55);
   player.setSfxGain(0.8);
-  player.load(harbour);
+  player.load(rooms);
   player.setLoop(true);
+  player.setScene("atrium");
+  const songs = { rooms, harbour, cave };
   return {
     player,
     openDoor: () => player.playSfx(door),
-    enterRoom: (room: "harbour" | "cave") => player.crossfade(room === "harbour" ? harbour : cave, 1),
+    switchSong: (song: keyof typeof songs) => player.crossfade(songs[song], 1, "bar"),
   };
 }

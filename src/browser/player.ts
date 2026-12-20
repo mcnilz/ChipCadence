@@ -1,6 +1,8 @@
-import type { ResolvedSong } from "../format/model.js";
+import type { MarkerEvent } from "../audio-mixer.js";
+import type { ResolvedSong, TransitionGrid } from "../format/model.js";
 import type { Diagnostic } from "../format/yaml.js";
-import { PROCESSOR_NAME, isFadeDuration, isGain, readMessage, validatedSong } from "./protocol.js";
+import type { CueMode } from "../tracker.js";
+import { PROCESSOR_NAME, isCueMode, isFadeDuration, isGain, isTransitionGrid, readMessage, validatedSong } from "./protocol.js";
 import type { PlayerCommand, PlayerState } from "./protocol.js";
 
 export type { PlayerState, PlayerStatus } from "./protocol.js";
@@ -10,6 +12,7 @@ export interface PlayerOptions {
   readonly context?: AudioContext;
   readonly onState?: (state: PlayerState) => void;
   readonly onDiagnostic?: (diagnostic: Diagnostic) => void;
+  readonly onMarker?: (event: MarkerEvent) => void;
 }
 
 export interface BrowserPlayer {
@@ -26,7 +29,9 @@ export interface BrowserPlayer {
   setTrackGain(track: string, gain: number, seconds?: number): void;
   setLayerGain(layer: string, gain: number, seconds?: number): void;
   setSolo(layer: string | null): void;
-  crossfade(song: ResolvedSong, seconds: number): Promise<void>;
+  setScene(id: string): void;
+  playCue(pattern: string, at?: TransitionGrid, mode?: CueMode): void;
+  crossfade(song: ResolvedSong, seconds: number, at?: TransitionGrid): Promise<void>;
   playSfx(song: ResolvedSong): Promise<void>;
   dispose(): Promise<void>;
 }
@@ -66,6 +71,7 @@ class Player implements BrowserPlayer {
   private readonly trackGains = new Map<string, MixGain>();
   private readonly layerGains = new Map<string, MixGain>();
   private solo: string | null = null;
+  private scene?: string;
   private revision = 0;
   private playRequest = 0;
   private crossfadeRequest = 0;
@@ -85,7 +91,10 @@ class Player implements BrowserPlayer {
   }
 
   private update(state: PlayerState): void {
-    if (state.status === "ended" && this.snapshot.status !== "ended") this.clearTrackMix();
+    if (state.status === "ended" && this.snapshot.status !== "ended") {
+      this.clearTrackMix();
+      this.scene = undefined;
+    }
     this.snapshot = Object.freeze(state);
     this.options.onState?.(this.snapshot);
   }
@@ -150,6 +159,7 @@ class Player implements BrowserPlayer {
         if (message.revision !== this.revision) return;
         if (message.type === "state") this.update(message.state);
         else if (message.type === "diagnostic") this.options.onDiagnostic?.(message.diagnostic);
+        else if (message.type === "marker") this.options.onMarker?.(message.event);
         else {
           const request = this.pendingCrossfade;
           if (!request || request.request !== message.request) return;
@@ -158,6 +168,7 @@ class Player implements BrowserPlayer {
             this.song = request.song;
             this.looping = this.looping && this.song.loop !== undefined;
             this.clearTrackMix();
+            this.scene = undefined;
             this.pendingCrossfade = undefined;
             request.resolve();
           }
@@ -185,6 +196,7 @@ class Player implements BrowserPlayer {
           for (const [id, mix] of this.trackGains) this.post({ type: "trackGain", revision: this.revision, id, ...mix }, node);
           for (const [id, mix] of this.layerGains) this.post({ type: "layerGain", revision: this.revision, id, ...mix }, node);
           if (this.solo !== null) this.post({ type: "solo", revision: this.revision, layer: this.solo }, node);
+          if (this.scene !== undefined) this.post({ type: "scene", revision: this.revision, id: this.scene }, node);
         }
       } catch (error) {
         node.disconnect();
@@ -216,10 +228,12 @@ class Player implements BrowserPlayer {
     this.song = checked;
     this.looping = false;
     this.clearTrackMix();
+    this.scene = undefined;
     this.cancelCrossfade(new Error("A different song was loaded before the crossfade completed."));
     this.update({
-      ...this.snapshot, status: "ready", frame: 0, musicalFrames: 0, sampleRate: this.context?.sampleRate ?? 0,
+      status: "ready", frame: 0, musicalFrames: 0, sampleRate: this.context?.sampleRate ?? 0,
       pattern: checked.sequence[0], looping: false, crossfading: false,
+      activeSfx: this.snapshot.activeSfx, stolenVoices: this.snapshot.stolenVoices,
     });
   }
 
@@ -253,11 +267,16 @@ class Player implements BrowserPlayer {
     this.playRequest++;
     if (!this.song) return;
     this.clearTrackMix();
+    this.scene = undefined;
     if (this.pendingCrossfade && !this.pendingCrossfade.posted) {
       this.cancelCrossfade(new Error("Playback was stopped before the crossfade started."));
     }
     if (this.node) this.post({ type: "stop", revision: this.revision });
-    else this.update({ ...this.snapshot, status: "stopped", frame: 0, pattern: this.song.sequence[0] });
+    else this.update({
+      status: "stopped", frame: 0, musicalFrames: this.snapshot.musicalFrames, sampleRate: this.snapshot.sampleRate,
+      pattern: this.song.sequence[0], looping: this.looping, crossfading: false,
+      activeSfx: this.snapshot.activeSfx, stolenVoices: this.snapshot.stolenVoices,
+    });
   }
 
   setGain(gain: number): void {
@@ -320,9 +339,30 @@ class Player implements BrowserPlayer {
     if (this.song) this.post({ type: "solo", revision: this.revision, layer });
   }
 
-  async crossfade(song: ResolvedSong, seconds: number): Promise<void> {
+  setScene(id: string): void {
+    this.checkState();
+    if (typeof id !== "string" || !this.song?.scenes || !Object.hasOwn(this.song.scenes, id)) {
+      throw new RangeError(`Unknown scene "${id}".`);
+    }
+    this.scene = id;
+    this.post({ type: "scene", revision: this.revision, id });
+  }
+
+  playCue(pattern: string, at: TransitionGrid = "beat", mode: CueMode = "insert"): void {
+    this.checkState();
+    if (typeof pattern !== "string" || !this.song || !Object.hasOwn(this.song.patterns, pattern)) {
+      throw new RangeError(`Unknown pattern "${pattern}".`);
+    }
+    if (!isTransitionGrid(at)) throw new RangeError("Cue grid must be beat, bar or pattern.");
+    if (!isCueMode(mode)) throw new RangeError("Cue mode must be insert or overlay.");
+    if (!this.node) throw new Error("Start playback before requesting a cue.");
+    this.post({ type: "cue", revision: this.revision, pattern, at, mode });
+  }
+
+  async crossfade(song: ResolvedSong, seconds: number, at?: TransitionGrid): Promise<void> {
     this.checkState();
     checkDuration(seconds);
+    if (at !== undefined && !isTransitionGrid(at)) throw new RangeError("Crossfade grid must be beat, bar or pattern.");
     if (this.pendingCrossfade || this.snapshot.crossfading) throw new RangeError("Wait for the current crossfade to finish.");
     if (!this.song) {
       this.load(song);
@@ -336,7 +376,8 @@ class Player implements BrowserPlayer {
       void this.audioReady().then((node) => {
         if (this.pendingCrossfade !== pending) return;
         if (!node) throw new Error("Could not start the audio processor.");
-        this.post({ type: "crossfade", revision: this.revision, request, song: next, seconds }, node);
+        this.post({ type: "crossfade", revision: this.revision, request, song: next, seconds,
+          ...(at === undefined ? {} : { at }) }, node);
         pending.posted = true;
       }).catch((error: unknown) => {
         if (this.pendingCrossfade === pending) this.cancelCrossfade(error);
@@ -358,6 +399,7 @@ class Player implements BrowserPlayer {
     this.node = undefined;
     this.song = undefined;
     this.clearTrackMix();
+    this.scene = undefined;
     this.cancelCrossfade(new Error("The audio player has been disposed."));
     if (node) {
       this.post({ type: "dispose" }, node);

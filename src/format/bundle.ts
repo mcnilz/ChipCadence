@@ -116,11 +116,11 @@ function writeNote(writer: BundleWriter, { row, notes, length, velocity, effects
   }
 }
 
-/** Serializes a resolved song as standalone format v1 YAML with every instrument inline. */
+/** Serializes standalone YAML, preserving declared song and instrument versions. */
 export function bundleSong(song: ResolvedSong): string {
   const writer = new BundleWriter();
-  const { version, kind, title, bpm, rowsPerBeat, seed, gain } = song;
-  writer.fields(0, { version, kind, title, bpm, rowsPerBeat, seed, gain });
+  const { version, kind, title, bpm, rowsPerBeat, beatsPerBar, seed, gain, markers, scenes } = song;
+  writer.fields(0, { version, kind, title, bpm, rowsPerBeat, beatsPerBar, seed, gain });
   writer.line(0, "instruments:");
   for (const [id, instrument] of Object.entries(song.instruments)) {
     writer.field(1, id, instrumentFields(instrument));
@@ -144,5 +144,20 @@ export function bundleSong(song: ResolvedSong): string {
     loop: song.loop && { ...song.loop },
     delay: song.delay && { ...song.delay },
   });
+  if (markers) {
+    writer.line(0, "markers:");
+    for (const [id, marker] of Object.entries(markers)) writer.field(1, id, { ...marker });
+  }
+  if (scenes) {
+    writer.line(0, "scenes:");
+    for (const [id, { exits, ...scene }] of Object.entries(scenes)) {
+      writer.line(1, `${id}:`);
+      writer.fields(2, scene);
+      if (exits) {
+        writer.line(2, "exits:");
+        for (const [source, route] of Object.entries(exits)) writer.field(3, source, { ...route });
+      }
+    }
+  }
   return writer.toString();
 }

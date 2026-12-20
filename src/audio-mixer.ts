@@ -1,6 +1,7 @@
 import { fadeFrames, GainRamp, gainValue } from "./dsp/gain.js";
 import { checkRenderBuffers } from "./dsp/limits.js";
-import type { ResolvedSong } from "./format/model.js";
+import type { ResolvedSong, TransitionGrid } from "./format/model.js";
+import { checkGrid, type CueMode } from "./tracker.js";
 import { createRuntimeSongRenderer } from "./song-renderer.js";
 
 type MusicStatus = "idle" | "ready" | "playing" | "paused" | "stopped" | "ended" | "disposed";
@@ -10,8 +11,16 @@ const maxSfxSessions = 4;
 const musicVoices = 32;
 const sfxVoices = 8;
 
+export interface MarkerEvent {
+  readonly id: string;
+  readonly frame: number;
+  readonly entry: number;
+  readonly row: number;
+}
+
 export interface AudioMixerOptions {
   readonly sampleRate: number;
+  readonly onMarker?: (event: MarkerEvent) => void;
 }
 
 export interface AudioMixerState {
@@ -20,13 +29,21 @@ export interface AudioMixerState {
   readonly musicalFrames: number;
   readonly sampleRate: number;
   readonly pattern?: string;
+  readonly entry?: number;
+  readonly row?: number;
+  readonly scene?: string;
+  readonly pendingScene?: string;
+  readonly bridge?: string;
+  readonly cue?: string;
+  readonly pendingCue?: string;
   readonly looping: boolean;
   readonly activeSfx: number;
   readonly crossfading: boolean;
+  readonly pendingCrossfade?: boolean;
   readonly stolenVoices: number;
 }
 
-export function createAudioMixer({ sampleRate }: AudioMixerOptions) {
+export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
   if (!Number.isInteger(sampleRate) || sampleRate < 8_000 || sampleRate > 192_000) {
     throw new RangeError("sampleRate must be an integer from 8000 to 192000.");
   }
@@ -42,6 +59,7 @@ export function createAudioMixer({ sampleRate }: AudioMixerOptions) {
   let song: ResolvedSong | undefined;
   let primary: Renderer | undefined;
   let outgoing: Renderer | undefined;
+  let scheduled: { frame: number; song: ResolvedSong; renderer: Renderer; frames: number } | undefined;
   let remainingFade = 0;
   let fadeDuration = 0;
   let nominalFrames = 0;
@@ -60,6 +78,7 @@ export function createAudioMixer({ sampleRate }: AudioMixerOptions) {
   }
 
   function retirePrimary(): void {
+    scheduled = undefined;
     if (primary) retiredSteals += primary.stolenVoices;
     primary = undefined;
   }
@@ -78,6 +97,27 @@ export function createAudioMixer({ sampleRate }: AudioMixerOptions) {
     return createRuntimeSongRenderer(next, { sampleRate, maxVoices: musicVoices, tailFrames });
   }
 
+  function switchSong(next: ResolvedSong, renderer: Renderer, frames: number): void {
+    const pausing = scheduled !== undefined && transition === "paused";
+    scheduled = undefined;
+    if (status === "playing" && primary) {
+      outgoing = primary;
+      fadeDuration = remainingFade = frames;
+    } else {
+      retirePrimary();
+    }
+    song = next;
+    primary = renderer;
+    nominalFrames = renderer.musicalFrames;
+    loopEnabled = loopEnabled && next.loop !== undefined;
+    primary.setLoop(loopEnabled);
+    if (!pausing) {
+      transition = undefined;
+      transport.set(1, status === "paused" ? rampFrames : 0);
+    }
+    status = "playing";
+  }
+
   function active(): Renderer {
     checkAlive();
     if (!song) throw new Error("Load a song to adjust its track or layer mix.");
@@ -93,8 +133,12 @@ export function createAudioMixer({ sampleRate }: AudioMixerOptions) {
       for (const effect of effects) stolenVoices += effect.stolenVoices;
       return {
         status, frame, musicalFrames: nominalFrames, sampleRate, looping: loopEnabled,
+        entry: position?.entry, row: position?.row,
+        scene: primary?.scene, pendingScene: primary?.pendingScene, bridge: primary?.bridge,
+        cue: primary?.cue, pendingCue: primary?.pendingCue,
         pattern: position?.pattern ?? (frame === 0 ? song?.sequence[0] : undefined),
         activeSfx: effects.length, crossfading: outgoing !== undefined, stolenVoices,
+        pendingCrossfade: scheduled !== undefined,
       };
     },
     load(next: ResolvedSong): void {
@@ -128,6 +172,7 @@ export function createAudioMixer({ sampleRate }: AudioMixerOptions) {
     },
     stop(): void {
       checkAlive();
+      scheduled = undefined;
       if (!song) return;
       transition = "stopped";
       if (status === "playing") transport.set(0, rampFrames);
@@ -161,25 +206,26 @@ export function createAudioMixer({ sampleRate }: AudioMixerOptions) {
     setSolo(layer: string | null): void {
       active().setSolo(layer);
     },
-    crossfade(next: ResolvedSong, seconds: number): void {
+    setScene(id: string): void {
+      active().setScene(id);
+    },
+    playCue(pattern: string, at?: TransitionGrid, mode?: CueMode): void {
+      active().playCue(pattern, at, mode);
+    },
+    crossfade(next: ResolvedSong, seconds: number, at?: TransitionGrid): void {
       checkAlive();
       const frames = fadeFrames(seconds, sampleRate);
-      if (outgoing) throw new RangeError("Wait for the current crossfade to finish.");
-      const renderer = start(next);
-      if (status === "playing" && primary) {
-        outgoing = primary;
-        fadeDuration = remainingFade = frames;
-      } else {
-        retirePrimary();
+      if (outgoing || scheduled) throw new RangeError("Wait for the current crossfade to finish.");
+      if (at !== undefined) checkGrid(at);
+      if (at && status === "playing" && primary) {
+        const frame = primary.nextBoundaryFrame(at);
+        if (frame > (primary.musicalEndFrame ?? Infinity)) throw new RangeError("No matching grid before the song ends.");
+        if (frame > primary.frame) {
+          scheduled = { frame, song: next, renderer: start(next), frames };
+          return;
+        }
       }
-      song = next;
-      primary = renderer;
-      nominalFrames = renderer.musicalFrames;
-      loopEnabled = loopEnabled && next.loop !== undefined;
-      primary.setLoop(loopEnabled);
-      transition = undefined;
-      transport.set(1, status === "paused" ? rampFrames : 0);
-      status = "playing";
+      switchSong(next, start(next), frames);
     },
     playSfx(effect: ResolvedSong): void {
       checkAlive();
@@ -203,7 +249,16 @@ export function createAudioMixer({ sampleRate }: AudioMixerOptions) {
         let musicLeft = 0;
         let musicRight = 0;
         if (status === "playing" && primary) {
+          if (scheduled && (primary.frame >= scheduled.frame ||
+              primary.frame >= (primary.musicalEndFrame ?? Infinity))) {
+            switchSong(scheduled.song, scheduled.renderer, scheduled.frames);
+          }
           primary.advance();
+          if (onMarker && primary.marker && song) {
+            const id = primary.marker;
+            const { entry, row } = song.markers![id];
+            onMarker({ id, entry, row, frame: primary.frame - 1 });
+          }
           musicLeft = primary.left;
           musicRight = primary.right;
           if (outgoing) {

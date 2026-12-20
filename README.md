@@ -7,7 +7,8 @@ ChipCadence is a browser-first synthesizer and tracker for adaptive game music a
 Copy the release archive into the consuming project. Keeping it alongside the lockfile under `vendor/` makes the install portable. From the project root run
 
 ```powershell
-npm.cmd install --ignore-scripts .\vendor\chipcadence-0.1.0.tgz
+npm.cmd install --ignore-scripts .\vendor\chipcadence-0.2.0.tgz
+.\node_modules\.bin\chipcadence.cmd --version --json
 .\node_modules\.bin\chipcadence.cmd validate .\node_modules\chipcadence\examples\planning\song.yaml
 ```
 
@@ -30,6 +31,24 @@ document.querySelector("#play").onclick = () => player.play().catch(console.erro
 
 Serve from HTTPS or localhost. Native browser imports require the example's import map. Keep the emitted module tree together so the default worklet URL and its relative imports resolve. Call `await player.dispose()` at teardown. See the [API reference](docs/API.md) for mixer controls and offline use.
 
+## Music that follows the player
+
+[Rooms of Light](examples/game/rooms.yaml) has a common pulse, three arrangements, and two marked exits. The game selects the destination. The tracker chooses the next authored exit and plays the matching bridge. A new request before the exit replaces the old one.
+
+```js
+// After loading the room score, enable looping and start from a user gesture.
+player.setLoop(true);
+player.setScene("atrium");
+await player.play();
+// On separate game events
+player.setScene("garden");
+player.playCue("cue", "beat", "insert");
+```
+
+Use `"overlay"` for a motif over the ongoing music. To switch to a different song on the next bar, use `await player.crossfade(nextSong, 1, "bar")`. See [adaptive playback](docs/API.md#adaptive-playback).
+
+**Library 0.2.0** and **YAML format 1.1.0** have independent release numbers. Read `LIBRARY_VERSION` and `FORMAT_VERSION` from `chipcadence`. Existing `version: 1` files retain format 1.0.0 semantics. Set `version: "1.1.0"` on a song to use scenes, markers and a custom meter.
+
 ## Create a local release from source
 
 From a checkout with Node.js 22, 24 or 26 and npm, run
@@ -40,7 +59,7 @@ npm.cmd run release
 npm.cmd run serve
 ```
 
-This builds and tests the package, checks a clean offline consumer install and writes `artifacts/chipcadence-0.1.0.tgz` and a standalone static site in `artifacts/game/`. Open the [room audio example](http://127.0.0.1:4173/game/) to try layer changes, crossfades and door sounds. The release command only creates local files.
+This builds and tests the package, checks a clean offline consumer install and writes `artifacts/chipcadence-0.2.0.tgz` and a standalone static site in `artifacts/game/`. Open the [room audio example](http://127.0.0.1:4173/game/) to try layer changes, crossfades and door sounds. The release command only creates local files.
 
 ## Build, test and listen in the source checkout
 
@@ -72,6 +91,7 @@ In `inspect --audio --json`, `durationSeconds` is the arrangement length and `au
 
 | Example | What it demonstrates |
 |---|---|
+| [Rooms of Light](examples/game/rooms.yaml) | Room-specific variations, marker jumps, bridges and discovery cues |
 | [Porch Lantern](examples/minimal/song.yaml) | A two-note chord and an external sine instrument |
 | [Lantern Harbour](examples/planning/song.yaml) | Retro pulse lead, bass and delay |
 | [Lanterns Below the Causeway](examples/timbres/song.yaml) | Ambient lead, bass, pad and synthesized percussion |

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createPlayer } from "../dist/browser/index.js";
-import { createSongRenderer, loadSong } from "../dist/index.js";
+import { createAudioMixer, createSongRenderer, loadSong } from "../dist/index.js";
 
 class Wire {
   messages = [];
@@ -92,6 +92,9 @@ test("the worklet rejects malformed, stale and excessive commands without throwi
   const reference = start();
   processor.port.receive({ type: "gain", gain: NaN });
   processor.port.receive({ type: "play", revision: 0 });
+  processor.port.receive({ type: "scene", revision: 1, id: {} });
+  processor.port.receive({ type: "cue", revision: 1, pattern: "phrase", at: "beat", mode: "replace" });
+  processor.port.receive({ type: "crossfade", revision: 1, request: 1, song, seconds: 0, at: "row" });
   assert.equal(processor.port.lastState().status, "playing");
   assert.deepEqual(render(processor, 128).left, render(reference, 128).left);
   const excessive = structuredClone(song);
@@ -106,7 +109,8 @@ test("the worklet rejects malformed, stale and excessive commands without throwi
   render(processor, 256);
   assert.equal(processor.port.lastState().status, "stopped");
   assert.deepEqual(processor.port.messages.filter(({ type }) => type === "diagnostic").map(({ diagnostic }) => diagnostic.code),
-    ["WORKLET_COMMAND_INVALID", "WORKLET_COMMAND_STALE", "WORKLET_LOAD_FAILED", "WORKLET_LOAD_FAILED"]);
+    ["WORKLET_COMMAND_INVALID", "WORKLET_COMMAND_STALE", "WORKLET_COMMAND_INVALID", "WORKLET_COMMAND_INVALID",
+      "WORKLET_COMMAND_INVALID", "WORKLET_LOAD_FAILED", "WORKLET_LOAD_FAILED"]);
 });
 
 test("the worklet acknowledges crossfades and keeps effects playing when music stops", () => {
@@ -128,6 +132,85 @@ test("the worklet acknowledges crossfades and keeps effects playing when music s
   assert.equal(processor.port.lastState().crossfading, false);
   assert.equal(processor.port.lastState().activeSfx, 1);
   assert.ok(stopped.left.slice(240).some((sample) => sample !== 0));
+});
+
+test("the worklet acknowledges a quantized crossfade only when it switches songs", () => {
+  const processor = start();
+  render(processor, 1);
+  processor.port.receive({ type: "crossfade", revision: 1, request: 1, song, seconds: 0.1, at: "beat" });
+  assert.equal(processor.port.lastState().pendingCrossfade, true);
+  render(processor, 128);
+  assert.equal(processor.port.messages.find(({ type }) => type === "crossfade"), undefined);
+  render(processor, sampleRate);
+  assert.equal(processor.port.lastState().pendingCrossfade ?? false, false);
+  assert.deepEqual(processor.port.messages.findLast(({ type }) => type === "crossfade"),
+    { type: "crossfade", revision: 1, request: 1 });
+
+  processor.port.receive({ type: "crossfade", revision: 1, request: 2, song, seconds: 0.1, at: "beat" });
+  processor.port.receive({ type: "stop", revision: 1 });
+  const rejected = processor.port.messages.findLast(({ type }) => type === "crossfade");
+  assert.equal(rejected.request, 2);
+  assert.match(rejected.error, /stopped/);
+});
+
+test("the worklet renders scenes and quantized cues with the shared mixer", () => {
+  const processor = new Processor();
+  const adaptive = { ...song, version: "1.1.0", scenes: {
+    calm: { layers: { main: 0.5 } }, quiet: { layers: { main: 0.25 }, at: "beat" },
+  } };
+  const mixer = createAudioMixer({ sampleRate });
+  function comparePcm(length) {
+    const expectedLeft = new Float32Array(length);
+    const expectedRight = new Float32Array(length);
+    mixer.render(expectedLeft, expectedRight);
+    const { left, right } = render(processor, length);
+    assert.deepEqual(left, expectedLeft);
+    assert.deepEqual(right, expectedRight);
+    return left;
+  }
+
+  processor.port.receive({ type: "load", revision: 1, song: adaptive });
+  processor.port.receive({ type: "scene", revision: 1, id: "calm" });
+  processor.port.receive({ type: "play", revision: 1 });
+  mixer.load(adaptive);
+  mixer.setScene("calm");
+  mixer.play();
+  comparePcm(1);
+  assert.equal(processor.port.lastState().scene, "calm");
+
+  processor.port.receive({ type: "scene", revision: 1, id: "missing" });
+  processor.port.receive({ type: "cue", revision: 1, pattern: "missing", at: "beat", mode: "overlay" });
+  assert.deepEqual(processor.port.messages.filter(({ type }) => type === "diagnostic").map(({ diagnostic }) => diagnostic.code),
+    ["WORKLET_COMMAND_FAILED", "WORKLET_COMMAND_FAILED"]);
+  processor.port.receive({ type: "scene", revision: 1, id: "quiet" });
+  processor.port.receive({ type: "cue", revision: 1, pattern: "phrase", at: "beat", mode: "overlay" });
+  mixer.setScene("quiet");
+  mixer.playCue("phrase", "beat", "overlay");
+  assert.equal(processor.port.lastState().pendingScene, "quiet");
+  assert.equal(processor.port.lastState().pendingCue, "phrase");
+
+  assert.ok(comparePcm(24_063).slice(23_999).some((sample) => sample !== 0));
+  assert.equal(processor.port.lastState().pendingScene, undefined);
+  assert.equal(processor.port.lastState().scene, "quiet");
+  assert.equal(processor.port.lastState().pendingCue, undefined);
+  assert.equal(processor.port.lastState().cue, "phrase");
+  processor.port.receive({ type: "stop", revision: 1 });
+  mixer.stop();
+  comparePcm(256);
+  assert.equal(processor.port.lastState().scene, undefined);
+  assert.equal(processor.port.lastState().cue, undefined);
+});
+
+test("the worklet reports markers only when playback reaches their rows", () => {
+  const processor = new Processor();
+  const marked = { ...song, version: "1.1.0", markers: { beat: { entry: 0, row: 4 } } };
+  processor.port.receive({ type: "load", revision: 1, song: marked });
+  processor.port.receive({ type: "play", revision: 1 });
+  render(processor, 24_000);
+  assert.equal(processor.port.messages.find(({ type }) => type === "marker"), undefined);
+  render(processor, 128);
+  assert.deepEqual(processor.port.messages.filter(({ type }) => type === "marker"),
+    [{ type: "marker", revision: 1, event: { id: "beat", frame: 24_000, entry: 0, row: 4 } }]);
 });
 
 test("the facade initializes in the play call, suppresses stale work, and disposes its node", async () => {
@@ -162,11 +245,14 @@ test("the facade initializes in the play call, suppresses stale work, and dispos
     async close() { calls.push("close"); },
   };
   const states = [];
-  const player = createPlayer({ context, workletUrl: "/chip/worklet.js", onState: (state) => states.push(state) });
+  const diagnostics = [];
+  const markers = [];
+  const player = createPlayer({ context, workletUrl: "/chip/worklet.js", onState: (state) => states.push(state),
+    onDiagnostic: (diagnostic) => diagnostics.push(diagnostic), onMarker: (event) => markers.push(event) });
   const malformed = { ...song, instruments: { sine: "tone.yaml" } };
   assert.throws(() => player.load(malformed), TypeError);
   assert.equal(player.state.status, "idle");
-  player.load({ ...song, loop: { start: 0, end: 1 } });
+  player.load({ ...song, version: "1.1.0", loop: { start: 0, end: 1 }, scenes: { calm: { layers: { main: 0.5 } } } });
   assert.equal(player.state.status, "ready");
   assert.deepEqual(calls, []);
   assert.throws(() => player.setGain(Infinity), RangeError);
@@ -177,13 +263,17 @@ test("the facade initializes in the play call, suppresses stale work, and dispos
   player.setTrackGain("melody", 0.25);
   player.setLayerGain("main", 0.75);
   player.setSolo("main");
+  assert.throws(() => player.setScene("missing"), /Unknown scene/);
+  player.setScene("calm");
+  assert.throws(() => player.playCue("phrase"), /Start playback/);
   const pending = player.play();
   assert.deepEqual(calls, ["/chip/worklet.js", "resume"]);
   player.pause();
   resolveModule();
   await pending;
   assert.deepEqual(nodePort.messages.map(({ type }) => type),
-    ["gain", "musicGain", "sfxGain", "load", "loop", "trackGain", "layerGain", "solo"]);
+    ["gain", "musicGain", "sfxGain", "load", "loop", "trackGain", "layerGain", "solo", "scene"]);
+  assert.deepEqual(nodePort.messages.at(-1), { type: "scene", revision: 1, id: "calm" });
   assert.deepEqual(nodePort.messages.slice(0, 3).map(({ gain }) => gain), [0.5, 0.25, 0.75]);
 
   await player.play();
@@ -197,6 +287,23 @@ test("the facade initializes in the play call, suppresses stale work, and dispos
   });
   assert.equal(player.state.status, "playing");
   assert.equal(player.state.frame, 32);
+  const marker = { id: "beat", frame: 24_000, entry: 0, row: 4 };
+  nodePort.receive({ type: "marker", revision: 0, event: marker });
+  nodePort.receive({ type: "marker", revision: 1, event: { ...marker, frame: -1 } });
+  assert.equal(diagnostics.at(-1).code, "WORKLET_MESSAGE_INVALID");
+  nodePort.receive({ type: "marker", revision: 1, event: marker });
+  assert.deepEqual(markers, [marker]);
+  assert.throws(() => player.playCue("missing"), /Unknown pattern/);
+  assert.throws(() => player.playCue("phrase", "row"), /Cue grid/);
+  player.playCue("phrase");
+  assert.deepEqual(nodePort.messages.at(-1), { type: "cue", revision: 1, pattern: "phrase", at: "beat", mode: "insert" });
+  const position = { scene: "calm", pendingScene: "next", pendingCue: "phrase", cue: "phrase", bridge: "phrase",
+    row: 1, entry: 0, pendingCrossfade: true };
+  nodePort.receive({ type: "state", revision: 1, state: { ...player.state, ...position } });
+  for (const [field, expected] of Object.entries(position)) assert.equal(player.state[field], expected);
+  nodePort.receive({ type: "state", revision: 1, state: { ...player.state, row: -1 } });
+  assert.equal(diagnostics.at(-1).code, "WORKLET_MESSAGE_INVALID");
+  assert.equal(player.state.row, 1);
 
   const next = {
     ...song,
@@ -210,9 +317,11 @@ test("the facade initializes in the play call, suppresses stale work, and dispos
   nodePort.receive({ type: "crossfade", revision: 1, request: 1, error: "The target could not start." });
   await rejected;
   assert.throws(() => player.setTrackGain("another", 0.5), /Unknown track/);
-  const fade = player.crossfade(next, 1);
+  const fade = player.crossfade(next, 1, "bar");
   await new Promise(setImmediate);
-  assert.equal(nodePort.messages.at(-1).type, "crossfade");
+  assert.equal(nodePort.messages.at(-1).at, "bar");
+  player.setTrackGain("melody", 0.5);
+  assert.throws(() => player.setTrackGain("another", 0.5), /Unknown track/);
   nodePort.receive({ type: "crossfade", revision: 1, request: 2 });
   await fade;
   player.setTrackGain("another", 0.5);

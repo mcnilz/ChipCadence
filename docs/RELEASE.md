@@ -10,7 +10,15 @@ npm.cmd run serve
 
 `npm run release` runs `npm pack` with a clean build of `dist/`, runs the test suite, creates a temporary consumer with its own lockfile and runs `npm ci --offline --ignore-scripts`. It compiles the packaged TypeScript game adapter, stages its browser assets, and runs the installed CLI. After verification it writes the archive under `artifacts/` and replaces the generated `artifacts/game/` example. The reference player and development server stay in the source checkout. No registry publication, Git tag or upload occurs.
 
-For a new version, update the package and lockfile versions together and refresh the archive names in the README and game guide. Use a fresh version for changed distributions so consumers can pin the archive and its integrity. See the [acceptance checklist](ACCEPTANCE.md) and [implementation plan](IMPLEMENTATION-PLAN.md) before publishing.
+## Independent versioning
+
+- Library SemVer tracks the public API, package, player and CLI. Keep `package.json`, the lockfile and `LIBRARY_VERSION` in sync. Refresh archive names in the README and game guide. During 0.x, flag incompatible changes in a new minor release. Use a fresh package version for each changed distribution.
+- YAML SemVer tracks the [authoring contract](FORMAT.md). Patch versions preserve file semantics, minor versions introduce optional features and incompatible syntax or semantics require a new major. Change `FORMAT_VERSION`, supported ranges, fixtures and documentation together when this contract changes. Library fixes can ship with the same format version.
+- Check both values using `node cli/chipcadence.mjs --version --json`. See the [acceptance checklist](ACCEPTANCE.md) and [implementation plan](IMPLEMENTATION-PLAN.md) before publishing.
+
+## Local 0.2.0 results
+
+The package supports YAML 1.1.0 and reads legacy documents, including mixed song and instrument versions. The adaptive example was tested with muted headless Chrome 159 and Firefox 142 on Windows. The browser test observed a garden bridge, arrival in the garden and vault, inserted and overlaid cues, pause and resume, a bar-scheduled score change and return, and an independent door sound after stopping music. The page fit a 360-pixel viewport. Hardware listening and phone testing remain open.
 
 ## Local 0.1.0 results
 

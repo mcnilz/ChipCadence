@@ -1,4 +1,5 @@
 import { createAudioMixer } from "../audio-mixer.js";
+import type { MarkerEvent } from "../audio-mixer.js";
 import { PROCESSOR_NAME, readCommand, validatedSong } from "./protocol.js";
 import type { PlayerState, ProcessorMessage } from "./protocol.js";
 
@@ -15,10 +16,12 @@ function forDevice(sample: number): number {
 }
 
 class ChipCadenceProcessor extends AudioWorkletProcessor {
-  private readonly mixer = createAudioMixer({ sampleRate });
+  private readonly markers: MarkerEvent[] = [];
+  private readonly mixer = createAudioMixer({ sampleRate, onMarker: (event) => this.markers.push(event) });
   private revision = 0;
   private framesSinceState = 0;
   private previousState?: PlayerState;
+  private pendingCrossfade?: number;
   private disposed = false;
   private stoppedOnError = false;
 
@@ -40,6 +43,15 @@ class ChipCadenceProcessor extends AudioWorkletProcessor {
 
   private diagnostic(code: string, message: string): void {
     this.post({ type: "diagnostic", revision: this.revision, diagnostic: { severity: "error", code, message } });
+  }
+
+  private finishCrossfade(error?: string): void {
+    const request = this.pendingCrossfade;
+    if (request === undefined) return;
+    this.pendingCrossfade = undefined;
+    this.post(error === undefined
+      ? { type: "crossfade", revision: this.revision, request }
+      : { type: "crossfade", revision: this.revision, request, error });
   }
 
   private command(payload: unknown): void {
@@ -64,16 +76,21 @@ class ChipCadenceProcessor extends AudioWorkletProcessor {
       switch (command.type) {
         case "dispose":
           this.mixer.dispose();
+          this.pendingCrossfade = undefined;
           this.disposed = true;
           return;
         case "load":
           this.mixer.load(validatedSong(command.song));
+          this.pendingCrossfade = undefined;
           this.revision = command.revision;
           this.stoppedOnError = false;
           break;
         case "play": this.mixer.play(); break;
         case "pause": this.mixer.pause(); break;
-        case "stop": this.mixer.stop(); break;
+        case "stop":
+          this.mixer.stop();
+          this.finishCrossfade("Playback was stopped before the crossfade started.");
+          break;
         case "gain": this.mixer.setGain(command.gain); break;
         case "musicGain": this.mixer.setMusicGain(command.gain); break;
         case "sfxGain": this.mixer.setSfxGain(command.gain); break;
@@ -81,10 +98,13 @@ class ChipCadenceProcessor extends AudioWorkletProcessor {
         case "trackGain": this.mixer.setTrackGain(command.id, command.gain, command.seconds); break;
         case "layerGain": this.mixer.setLayerGain(command.id, command.gain, command.seconds); break;
         case "solo": this.mixer.setSolo(command.layer); break;
+        case "scene": this.mixer.setScene(command.id); break;
+        case "cue": this.mixer.playCue(command.pattern, command.at, command.mode); break;
         case "crossfade":
-          this.mixer.crossfade(validatedSong(command.song), command.seconds);
+          this.mixer.crossfade(validatedSong(command.song), command.seconds, command.at);
           this.stoppedOnError = false;
-          this.post({ type: "crossfade", revision: this.revision, request: command.request });
+          this.pendingCrossfade = command.request;
+          if (!this.mixer.state.pendingCrossfade) this.finishCrossfade();
           break;
         case "playSfx": this.mixer.playSfx(validatedSong(command.song)); break;
       }
@@ -114,8 +134,11 @@ class ChipCadenceProcessor extends AudioWorkletProcessor {
     } catch (error) {
       left.fill(0);
       right.fill(0);
+      this.markers.length = 0;
       this.stoppedOnError = true;
-      this.diagnostic("WORKLET_RENDER_FAILED", error instanceof Error ? error.message : "The audio processor could not continue.");
+      const message = error instanceof Error ? error.message : "The audio processor could not continue.";
+      this.finishCrossfade(message);
+      this.diagnostic("WORKLET_RENDER_FAILED", message);
       this.state({ ...this.mixer.state, status: "error" });
       return true;
     }
@@ -125,10 +148,16 @@ class ChipCadenceProcessor extends AudioWorkletProcessor {
     }
 
     const state = this.mixer.state;
+    if (!state.pendingCrossfade) this.finishCrossfade();
+    for (const event of this.markers) this.post({ type: "marker", revision: this.revision, event });
+    this.markers.length = 0;
     const previous = this.previousState;
     if (state.status === "playing" || state.activeSfx > 0) this.framesSinceState += left.length;
     if (state.status !== previous?.status || state.activeSfx !== previous.activeSfx ||
-        state.crossfading !== previous.crossfading || this.framesSinceState >= stateInterval) this.state(state);
+        state.crossfading !== previous.crossfading || state.pendingCrossfade !== previous.pendingCrossfade ||
+        state.scene !== previous.scene || state.pendingScene !== previous.pendingScene ||
+        state.cue !== previous.cue || state.pendingCue !== previous.pendingCue || state.bridge !== previous.bridge ||
+        this.framesSinceState >= stateInterval) this.state(state);
     return true;
   }
 }

@@ -177,6 +177,16 @@ export class VoicePool {
     voice.start(patch, frame, endFrame, midiNote, velocity, this.order++, this.seed, framesPerRow, effects);
   }
 
+  releaseAll(frame: number): void {
+    for (let index = 0; index < this.voices.length; index++) {
+      const voice = this.voices[index];
+      if (voice.patch && voice.endFrame > frame) {
+        voice.endFrame = frame;
+        voice.finishFrame = frame + voice.patch.amplitude.release;
+      }
+    }
+  }
+
   mix(frame: number): void {
     let left = 0;
     let right = 0;

@@ -55,3 +55,10 @@ test("the lockfile contains only TypeScript and its official native compiler pac
   }
   assert.deepEqual(Object.keys(lock.packages).sort(), expectedPaths.sort());
 });
+
+test("the public library version follows the package independently of the YAML format", async () => {
+  const { LIBRARY_VERSION, FORMAT_VERSION } = await import("chipcadence");
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(LIBRARY_VERSION, manifest.version);
+  assert.equal(FORMAT_VERSION, "1.1.0");
+});

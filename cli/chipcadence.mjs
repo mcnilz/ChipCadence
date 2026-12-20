@@ -3,7 +3,9 @@ import { constants } from "node:fs";
 import { mkdtemp, open, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { bundleSong, encodeWav16, inspectSong, loadSong, parseYaml, renderSong, validateInstrument } from "chipcadence";
+import {
+  FORMAT_VERSION, LIBRARY_VERSION, bundleSong, encodeWav16, inspectSong, loadSong, parseYaml, renderSong, validateInstrument,
+} from "chipcadence";
 
 const maxSourceBytes = 256 * 1024;
 const usage = `Usage:
@@ -11,6 +13,7 @@ const usage = `Usage:
   chipcadence inspect <song.yaml> [--audio [render options]] [--json]
   chipcadence render <song.yaml> -o <output.wav> [render options] [--json]
   chipcadence bundle <song.yaml> -o <output.yaml> [--json]
+  chipcadence --version [--json]
   chipcadence --help
 
 Render options:
@@ -111,6 +114,9 @@ async function writeOutput(output, contents, inputs) {
 
 function printInspection(summary) {
   console.log(`${summary.title} · ${summary.bpm} BPM · ${summary.rowsPerBeat} rows/beat`);
+  console.log(`YAML ${summary.formatVersion} · ${summary.beatsPerBar} beats/bar`);
+  if (summary.scenes.length) console.log(`Scenes · ${summary.scenes.join(", ")}`);
+  if (summary.markers.length) console.log(`Markers · ${summary.markers.join(", ")}`);
   console.log(`Arrangement · ${summary.rows} rows · ${summary.durationSeconds.toFixed(3)} s · ${summary.musicalFrames} frames`);
   console.log(`Patterns: ${summary.patterns.map(({ id, rows }) => `${id} (${rows} rows)`).join(", ")}`);
   console.log(`Sequence: ${summary.sequence.join(", ")}`);
@@ -178,6 +184,11 @@ function printAudio(stats) {
 async function main(args) {
   const [command, ...arguments_] = args;
   const json = args.includes("--json");
+  if (command === "--version" && (args.length === 1 || (args.length === 2 && json))) {
+    console.log(json ? JSON.stringify({ libraryVersion: LIBRARY_VERSION, formatVersion: FORMAT_VERSION })
+      : `ChipCadence ${LIBRARY_VERSION} · YAML ${FORMAT_VERSION}`);
+    return 0;
+  }
   if (command === "--help" || command === "-h") {
     console.log(usage);
     return 0;

@@ -86,3 +86,10 @@ In a black-box trial, an agent wrote a 12-bar ambient song with two instruments,
 - [x] Automate local packaging and offline installation with lifecycle scripts disabled in the consumer. Compile the [room audio example](../examples/game/README.md) with strict TypeScript and verify its deployed worklet, layers, crossfades and effects in muted Chrome and Firefox.
 
 **Exit:** A documented, dependency-free library ready for integration into games. No full tracker editor was built.
+
+## 8. Adaptive scores and separate release versions
+
+- [x] Schedule scene changes and crossfades on the tracker clock. Support room variations, authored exits, bridge patterns, target markers, cues and marker events.
+- [x] Verify the packaged [room example](../examples/game/README.md) in muted Chrome and Firefox, including a return to the main score.
+- [x] Version the library and YAML format independently. Preserve older song and instrument versions and verify CLI and API reporting.
+- [ ] Listen to the room changes and cues on audio hardware. Verify mobile browser playback.

@@ -144,7 +144,8 @@ Adaptive playback:
 
 - Each song session has a local transport and DSP/effect state, with mix gain ramp.
 - Pause freezes that session's musical/effect clock; resume continues from the same frame, with short gain ramps to avoid clicks. Stop releases/resets the session and position.
-- A crossfade starts the target song from its beginning and ramps the old/new gains over the requested duration on the audio timeline. Equal-power curve by default; zero fade is permitted with a short de-click ramp. Synchronization to the source beat is a later enhancement.
+- A crossfade starts the target song from its beginning and ramps the old/new gains over the requested duration on the audio timeline. Equal-power curve by default. A zero fade uses a short de-click ramp. The source beat, bar or pattern boundary can schedule the start.
+- A song can declare scenes with layer gains, equal-length pattern variations, marker exits, bridge patterns and destination markers. The tracker changes rooms on its own sample clock. A cue can play over the arrangement or interrupt it and return to the unconsumed row. The browser reports markers with their song frame for game feedback.
 - A layer groups tracks. Setting layer gain to 0 attenuates the dry signal and its ongoing sends without stopping events/voices/transport. Already-generated delay tails may decay naturally. Fade in/out, mute and solo use gain ramps.
 - SFX uses a separate bounded session/bus and can be scheduled independently of music. Author multi-note SFX as short one-shot song documents; a single-note effect can also use an instrument directly through the synth API. Stopping music does not stop SFX. Separate gains are exposed for music, SFX and final output.
 - Browser state messages are asynchronous, not a timing source. No per-sample messages or allocations in the render block; send compact events/batches. Port protocol validates message types and reinitializes only explicitly.
@@ -198,5 +199,5 @@ The user agreed product direction and major scope, not every DSP algorithm or nu
 
 - Use a single shared TypeScript PCM renderer rather than separate Web Audio oscillator and offline implementations.
 - Agent-authored sparse row notation is preferred over a dense tracker cell grid.
-- Support 1.0 format only initially; version fields are required from the first fixture. Before 1.0 changes may be coordinated with fixtures/docs; after release maintain backward readability within the supported format version and introduce a new explicit version for breaking changes.
+- YAML and the library use independent semantic versions. Read the original numeric format 1 as 1.0.0. Format 1.1 adds optional adaptive fields. Preserve backward readability and explicit document versions when bundling.
 - No package publication or external deployment implied by this specification.

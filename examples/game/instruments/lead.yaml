@@ -1,0 +1,23 @@
+version: "1.1.0"
+kind: instrument
+name: "Glass corridor"
+oscillators:
+  - wave: pulse
+    gain: 0.55
+    pulseWidth: 0.29
+  - wave: triangle
+    gain: 0.25
+    detuneCents: 5
+ampEnvelope:
+  attack: 0.015
+  decay: 0.09
+  sustain: 0.65
+  release: 0.12
+filter:
+  type: lowpass
+  cutoffHz: 2250
+  q: 0.8
+lfos:
+  - target: pitchCents
+    rateHz: 5
+    depth: 12

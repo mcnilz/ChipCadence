@@ -62,9 +62,12 @@ All tests use explicit sample rates and known seeds.
 - Given pause/resume and stop/restart, position semantics and state cleanup match SPEC.md; no stuck voices or unbounded queue growth.
 - Given malformed runtime command, late command and voice/session saturation, remain responsive and return diagnostic without an audio-thread exception.
 
+For adaptive scores, check exact beat, bar and pattern changes at fractional frame durations. Compare a room switch across irregular blocks, including the bridge onset and landing. Verify rapid reversals, a pause intersecting a scheduled switch, and stop with independent effects. Check that overlays preserve arrangement position, inserts return to the interrupted row, and only played markers are reported.
+
 ### E. CLI and WAV
 
 - Run actual CLI subprocesses for valid/invalid paths and YAML; assert documented exit codes, stdout JSON vs stderr diagnostics.
+- Check that `--version --json` reports the package and YAML versions separately and `inspect` identifies the loaded document. Load and rebundle songs with older instrument versions. Reject unsupported versions and adaptive fields on legacy songs.
 - Render output header fields: RIFF/WAVE PCM format, sample rate, stereo, 16-bit, data size, correct interleaving and endianness.
 - Frame count equals rounded musical duration plus rounded tail frames. For the planning song (32 rows, BPM 112, 4 rows/beat), 48 kHz one pass gives 205714 musical frames, plus 96000 for the default two-second tail.
 - For intro/loop/outro and --loops N, assert exact expanded duration; no unbounded offline playback.
@@ -99,6 +102,8 @@ Record machine/browser/sample-rate details and measured results rather than pret
 ### H. Listening checklist
 
 Listen at moderate volume; test headphones and speakers where practical.
+
+Open [Rooms of Light](../examples/game/README.md). Listen for a steady pulse in both directions between all three rooms. Request two moves before one exit, then change room during a bridge. Compare both discovery buttons and listen for a clean return. Pause and resume during a cue, trigger a door sound and stop the music, then try changing songs on a bar. Check for clicks, dropouts, unintended doubled notes or a lingering voice.
 
 - Retro lead, bass and fast arpeggio sound distinct; pulse width changes are musical, not aliasing-dominated.
 - Atmospheric pad has gradual onset and release; FM-like preset creates a clear timbre rather than excessive noise.
