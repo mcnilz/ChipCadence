@@ -106,7 +106,7 @@ class ChipCadenceProcessor extends AudioWorkletProcessor {
           this.pendingCrossfade = command.request;
           if (!this.mixer.state.pendingCrossfade) this.finishCrossfade();
           break;
-        case "playSfx": this.mixer.playSfx(validatedSong(command.song)); break;
+        case "playSfx": this.mixer.playSfx(validatedSong(command.song), { tailSeconds: command.tailSeconds }); break;
       }
       this.state();
     } catch (error) {

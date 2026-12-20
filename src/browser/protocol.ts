@@ -1,4 +1,5 @@
 import type { AudioMixerState, MarkerEvent } from "../audio-mixer.js";
+import { isTailSeconds } from "../dsp/limits.js";
 import type { ResolvedSong, TransitionGrid } from "../format/model.js";
 import { validateResolvedSong } from "../format/validate.js";
 import type { Diagnostic } from "../format/yaml.js";
@@ -34,7 +35,7 @@ export type PlayerCommand =
       readonly at: TransitionGrid; readonly mode: CueMode }
   | { readonly type: "crossfade"; readonly revision: number; readonly request: number;
       readonly song: unknown; readonly seconds: number; readonly at?: TransitionGrid }
-  | { readonly type: "playSfx"; readonly song: unknown }
+  | { readonly type: "playSfx"; readonly song: unknown; readonly tailSeconds?: number }
   | { readonly type: "dispose" };
 
 export type ProcessorMessage =
@@ -122,7 +123,9 @@ export function readCommand(value: unknown): PlayerCommand | undefined {
       }
       break;
     case "playSfx":
-      if (isRecord(value.song)) return { type: value.type, song: value.song };
+      if (isRecord(value.song) && (value.tailSeconds === undefined || isTailSeconds(value.tailSeconds))) {
+        return { type: value.type, song: value.song, tailSeconds: value.tailSeconds };
+      }
       break;
     case "dispose":
       return { type: value.type };

@@ -11,7 +11,7 @@ Run `npm.cmd run release`, then `npm.cmd run serve` and open [the game example](
 Place the archive in `src/AdventureChat.Client/vendor/`. From the client directory, install the package and copy the adapter and asset script once.
 
 ```powershell
-npm.cmd install --ignore-scripts .\vendor\chipcadence-0.2.0.tgz
+npm.cmd install --ignore-scripts .\vendor\chipcadence-0.3.0.tgz
 Copy-Item .\node_modules\chipcadence\examples\game\audio.ts .\src\audio.ts
 Copy-Item .\node_modules\chipcadence\examples\game\copy-audio.mjs .\scripts\copy-audio.mjs
 ```

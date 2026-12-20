@@ -1,4 +1,5 @@
-import type { MarkerEvent } from "../audio-mixer.js";
+import type { MarkerEvent, SfxOptions } from "../audio-mixer.js";
+import { checkTailSeconds, defaultTailSeconds } from "../dsp/limits.js";
 import type { ResolvedSong, TransitionGrid } from "../format/model.js";
 import type { Diagnostic } from "../format/yaml.js";
 import type { CueMode } from "../tracker.js";
@@ -32,7 +33,7 @@ export interface BrowserPlayer {
   setScene(id: string): void;
   playCue(pattern: string, at?: TransitionGrid, mode?: CueMode): void;
   crossfade(song: ResolvedSong, seconds: number, at?: TransitionGrid): Promise<void>;
-  playSfx(song: ResolvedSong): Promise<void>;
+  playSfx(song: ResolvedSong, options?: SfxOptions): Promise<void>;
   dispose(): Promise<void>;
 }
 
@@ -385,11 +386,12 @@ class Player implements BrowserPlayer {
     });
   }
 
-  async playSfx(song: ResolvedSong): Promise<void> {
+  async playSfx(song: ResolvedSong, { tailSeconds = defaultTailSeconds }: SfxOptions = {}): Promise<void> {
     this.checkState();
+    checkTailSeconds(tailSeconds);
     const effect = validatedSong(song);
     const node = await this.audioReady();
-    if (node && this.snapshot.status !== "disposed") this.post({ type: "playSfx", song: effect }, node);
+    if (node && this.snapshot.status !== "disposed") this.post({ type: "playSfx", song: effect, tailSeconds }, node);
   }
 
   async dispose(): Promise<void> {

@@ -1,4 +1,4 @@
-export const LIBRARY_VERSION = "0.2.0";
+export const LIBRARY_VERSION = "0.3.0";
 export { FORMAT_VERSION, type FormatVersion } from "./format/model.js";
 export { createSynth } from "./synth.js";
 export type { AmplitudeEnvelope, ScheduledNote, Synth, SynthOptions } from "./synth.js";
@@ -16,4 +16,4 @@ export type { RenderedSong, RenderOptions } from "./offline.js";
 export { createSongRenderer } from "./song-renderer.js";
 export type { SongRendererOptions } from "./song-renderer.js";
 export { createAudioMixer } from "./audio-mixer.js";
-export type { AudioMixerOptions, AudioMixerState, MarkerEvent } from "./audio-mixer.js";
+export type { AudioMixerOptions, AudioMixerState, MarkerEvent, SfxOptions } from "./audio-mixer.js";

@@ -93,5 +93,13 @@ In a black-box trial, an agent wrote a 12-bar ambient song with two instruments,
 - [x] Verify the packaged [room example](../examples/game/README.md) in muted Chrome and Firefox, including a return to the main score.
 - [x] Version the library and YAML format independently. Preserve older song and instrument versions and verify CLI and API reporting.
 - [x] Add a tag-triggered [release workflow](RELEASE.md#github-release-asset) with manual backfill and a separate upload job.
-- [ ] Verify the first hosted workflow run and install the uploaded package from GitHub Releases.
+- [x] Verify the [first hosted workflow run](https://github.com/mcnilz/ChipCadence/actions/runs/50643958848) and install the uploaded 0.2.0 package from GitHub Releases.
 - [ ] Listen to the room changes and cues on audio hardware. Verify mobile browser playback.
+
+## 9. Repeated one-shot effects
+
+- [x] Support a [per-call SFX tail](API.md#repeated-sound-effects) in the mixer and browser. Keep the two-second default, four slots, music transport and YAML format unchanged.
+- [x] Verify slot timing, very short fades, malformed commands, overload and late echoes. Run the [30-second mix](ACCEPTANCE.md#d-sequencing-and-adaptive-music) at 44.1 and 48 kHz in the mixer and muted Chrome 159 and Firefox 142.
+- [ ] Complete the [listening check](ACCEPTANCE.md#h-listening-checklist) on audio hardware.
+
+With the eight Adventure Chat step variants, tick, tock and bell, all 94 starts matched their individual renders at both rates. Peak amplitude stayed below 0.496 and at most three SFX slots were occupied. The first pair started about 31–42 ms late in Chrome and 169–190 ms late in Firefox while loading the worklet. Subsequent offsets were at most 31 ms in this run. These are local measurements of browser scheduling, excluding audio hardware latency.

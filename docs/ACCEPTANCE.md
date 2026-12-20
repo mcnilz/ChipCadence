@@ -59,6 +59,8 @@ All tests use explicit sample rates and known seeds.
 - Given a layer at silence, advance playback unchanged and restore at the expected musical position with bounded gain ramps; solo/mute does not change note timing.
 - Given two different songs, crossfade over a known number of frames; verify old/new gain curves and independent delay/voice state. The old session is disposed once fade completes.
 - Given an SFX during music, both play independently and music/SFX gains affect only intended buses; stopping music does not cut SFX.
+- At 44.1 and 48 kHz play five [steps](../examples/sfx/step.yaml) 480 ms apart with `tailSeconds: 0.1`. Verify five audible attacks and a free slot after each tail. With the default tail the fifth request should report overload. Check a sustained note with zero and sub-frame tails, and a late echo with the default tail.
+- Run 30 seconds in the mixer and browser with 63 steps every 480 ms, 30 ticks every second and a bell at 12 seconds. Start both recurring sounds at zero. Give only the bell the default tail. Compare all 94 sounds against individual renders, allowing for browser command latency. Expect at most three active effects, no overloads, clipping or gaps, and no active effects at the end.
 - Given pause/resume and stop/restart, position semantics and state cleanup match SPEC.md; no stuck voices or unbounded queue growth.
 - Given malformed runtime command, late command and voice/session saturation, remain responsive and return diagnostic without an audio-thread exception.
 
@@ -111,6 +113,7 @@ Open [Rooms of Light](../examples/game/README.md). Listen for a steady pulse in 
 - Correct tempo, no dropouts while scrolling/resizing the player, no sudden glitches at pattern/loop boundaries.
 - Crossfades and gain changes are smooth; sound effects do not unexpectedly drown out music.
 - Long release/echo does not accumulate uncontrolled clipping or hang after stop.
+- Listen to the repeated steps, pendulum and bell together. Check that the steps end cleanly, each tick is distinct and the bell rings out. Repeat the click in the [standalone example](../examples/integration/) during a music transition.
 
 Document outcomes for each demo. If nobody actually listened, say so. Objective waveform tests cannot certify musical quality.
 

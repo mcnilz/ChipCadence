@@ -1,5 +1,5 @@
 import { fadeFrames, GainRamp, gainValue } from "./dsp/gain.js";
-import { checkRenderBuffers } from "./dsp/limits.js";
+import { checkRenderBuffers, checkTailSeconds, defaultTailSeconds } from "./dsp/limits.js";
 import type { ResolvedSong, TransitionGrid } from "./format/model.js";
 import { checkGrid, type CueMode } from "./tracker.js";
 import { createRuntimeSongRenderer } from "./song-renderer.js";
@@ -21,6 +21,11 @@ export interface MarkerEvent {
 export interface AudioMixerOptions {
   readonly sampleRate: number;
   readonly onMarker?: (event: MarkerEvent) => void;
+}
+
+export interface SfxOptions {
+  /** Seconds for releases and delay after the musical end. Defaults to 2. */
+  readonly tailSeconds?: number;
 }
 
 export interface AudioMixerState {
@@ -48,7 +53,7 @@ export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
     throw new RangeError("sampleRate must be an integer from 8000 to 192000.");
   }
   const rampFrames = fadeFrames(0, sampleRate);
-  const tailFrames = Math.round(2 * sampleRate);
+  const musicTailFrames = Math.round(defaultTailSeconds * sampleRate);
   const master = new GainRamp();
   const musicGain = new GainRamp();
   const sfxGain = new GainRamp();
@@ -94,7 +99,7 @@ export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
   }
 
   function start(next: ResolvedSong): Renderer {
-    return createRuntimeSongRenderer(next, { sampleRate, maxVoices: musicVoices, tailFrames });
+    return createRuntimeSongRenderer(next, { sampleRate, maxVoices: musicVoices, tailFrames: musicTailFrames });
   }
 
   function switchSong(next: ResolvedSong, renderer: Renderer, frames: number): void {
@@ -227,9 +232,11 @@ export function createAudioMixer({ sampleRate, onMarker }: AudioMixerOptions) {
       }
       switchSong(next, start(next), frames);
     },
-    playSfx(effect: ResolvedSong): void {
+    playSfx(effect: ResolvedSong, { tailSeconds = defaultTailSeconds }: SfxOptions = {}): void {
       checkAlive();
+      checkTailSeconds(tailSeconds);
       if (effects.length >= maxSfxSessions) throw new RangeError("Four sound effects are already playing.");
+      const tailFrames = Math.round(tailSeconds * sampleRate);
       effects.push(createRuntimeSongRenderer(effect, { sampleRate, maxVoices: sfxVoices, tailFrames }));
     },
     dispose(): void {

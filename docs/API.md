@@ -30,14 +30,22 @@ Block outputs are equal-length, non-overlapping `Float32Array` channels. Frame 0
 
 ## Adaptive playback
 
-`createAudioMixer({ sampleRate })` exposes a host-neutral renderer with `load(song)`, `play()`, `pause()`, `stop()`, `dispose()` and `render(left, right)`. `state` reports the music status, frame, pattern, loop and crossfade state, active SFX count and stolen voices. Pause ramps down for five milliseconds before freezing the music clocks. Stop resets the music transport. Both leave SFX advancing. Finite sessions mix a two-second tail, ending in a five-millisecond ramp.
+`createAudioMixer({ sampleRate })` exposes a host-neutral renderer with `load(song)`, `play()`, `pause()`, `stop()`, `dispose()` and `render(left, right)`. `state` reports the music status, frame, pattern, loop and crossfade state, active SFX count and stolen voices. Pause ramps down for five milliseconds before freezing the music clocks. Stop resets the music transport. Both leave SFX advancing. Finite music sessions mix a two-second tail, ending in a five-millisecond ramp.
 
 - Use `setLoop(enabled)` to change whether the marked region wraps at its next seam.
 - Use `setTrackGain(track, gain, seconds?)`, `setLayerGain(layer, gain, seconds?)` and `setSolo(layerOrNull)` for session mixing. Gains are linear 0–1. Session mix changes ramp over five milliseconds by default. At zero layer gain, notes and the transport continue.
 - Use `crossfade(song, seconds, at?)` for an equal-power transition. Omit `at` for immediate playback. During playback, `"beat"`, `"bar"` or `"pattern"` schedules frame zero of the target on a source boundary. Each song keeps its own tempo. Durations range from zero to 30 seconds. Zero uses a five-millisecond ramp. Wait for the current scheduled or active crossfade to finish before starting another.
-- Use `playSfx(song)` to start an independent one-shot. The mixer allows four SFX sessions of eight voices each and two music sessions of 32 voices each. Use `setMusicGain`, `setSfxGain` and `setGain` for the music, SFX and final output respectively.
+- Use `playSfx(song, options?)` to start an independent one-shot. The mixer allows four SFX sessions of eight voices each and two music sessions of 32 voices each. Use `setMusicGain`, `setSfxGain` and `setGain` for the music, SFX and final output respectively.
 
 `createPlayer({ workletUrl?, context?, onState?, onDiagnostic?, onMarker? })` is the browser facade for the same controls. `play()` and `playSfx(song)` return promises and can initialize audio when called from a user gesture. `crossfade(song, seconds, at?)` resolves when the worklet starts the target. Stopping before that boundary rejects the promise. State updates are asynchronous. Close the player with `await player.dispose()`. A caller-owned AudioContext stays open.
+
+### Repeated sound effects
+
+For the [short step](../examples/sfx/step.yaml), use `mixer.playSfx(step, { tailSeconds: 0.1 })` or `await player.playSfx(step, { tailSeconds: 0.1 })`. At 48 kHz the slot is free after 5,714 musical frames plus 4,800 tail frames, well before the next step at 480 ms. A subsequent `playSfx(bell)` still gets two seconds for its release and echoes.
+
+`SfxOptions.tailSeconds` accepts finite numbers from 0 to 600 and defaults to 2. Playback rounds the tail to the nearest frame at the actual sample rate. Reserve enough time for release and delay. The slot stays occupied through the tail, even during silence. The final five milliseconds fade to zero within the allotted time. For shorter tails, including zero, the fade starts before the musical end.
+
+An invalid duration raises a `RangeError` in the mixer and rejects the player promise before audio initialization. A fifth simultaneous effect raises a `RangeError` in the mixer. In the browser the promise covers sending the command. Listen for `onDiagnostic` (`WORKLET_COMMAND_FAILED`) for a full mixer. Treat `state.activeSfx` as asynchronous feedback. Deploy the player and worklet from the same build.
 
 ### Room changes and cues
 

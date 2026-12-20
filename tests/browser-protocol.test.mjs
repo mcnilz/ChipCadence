@@ -113,6 +113,47 @@ test("the worklet rejects malformed, stale and excessive commands without throwi
       "WORKLET_COMMAND_INVALID", "WORKLET_LOAD_FAILED", "WORKLET_LOAD_FAILED"]);
 });
 
+test("the worklet rejects invalid tails and keeps each effect's own deadline", () => {
+  const processor = new Processor();
+  for (const tailSeconds of [-1, NaN, Infinity, 601, null, "0.1"]) {
+    processor.port.receive({ type: "playSfx", song, tailSeconds });
+    assert.equal(processor.port.messages.at(-1).diagnostic?.code, "WORKLET_COMMAND_INVALID");
+  }
+  processor.port.receive({ type: "playSfx", song });
+  processor.port.receive({ type: "playSfx", song, tailSeconds: 0.1 });
+  processor.port.receive({ type: "playSfx", song, tailSeconds: 0 });
+  assert.equal(processor.port.lastState().activeSfx, 3);
+  render(processor, 4 * sampleRate);
+  assert.equal(processor.port.lastState().activeSfx, 2);
+  render(processor, sampleRate / 10);
+  assert.equal(processor.port.lastState().activeSfx, 1);
+  render(processor, 1.9 * sampleRate);
+  assert.equal(processor.port.lastState().activeSfx, 0);
+});
+
+test("the fifth step reaches the worklet output with a short tail and reports overload by default", async () => {
+  const file = new URL("../examples/sfx/step.yaml", import.meta.url);
+  const step = await loadSong(await readFile(file, "utf8"));
+  assert.ok(step.ok, JSON.stringify(step.diagnostics));
+  for (const short of [false, true]) {
+    const processor = new Processor();
+    const command = { type: "playSfx", song: step.value };
+    if (short) command.tailSeconds = 0.1;
+    for (let i = 0; i < 5; i++) {
+      processor.port.receive(command);
+      if (!short && i === 4) {
+        assert.equal(processor.port.messages.at(-1).diagnostic.code, "WORKLET_COMMAND_FAILED");
+        assert.equal(processor.port.lastState().activeSfx, 4);
+        render(processor, 9600);
+        assert.equal(processor.port.lastState().activeSfx, 3);
+        break;
+      }
+      assert.ok(render(processor, 23_040).left.some(x => Math.abs(x) > 0.01));
+      assert.equal(processor.port.lastState().activeSfx, short ? 0 : i + 1);
+    }
+  }
+});
+
 test("the worklet acknowledges crossfades and keeps effects playing when music stops", () => {
   const processor = start();
   processor.port.receive({ type: "crossfade", revision: 1, request: 1, song, seconds: 0.1 });
@@ -211,6 +252,14 @@ test("the worklet reports markers only when playback reaches their rows", () => 
   render(processor, 128);
   assert.deepEqual(processor.port.messages.filter(({ type }) => type === "marker"),
     [{ type: "marker", revision: 1, event: { id: "beat", frame: 24_000, entry: 0, row: 4 } }]);
+});
+
+test("the player rejects invalid tails before initializing Web Audio", async () => {
+  const player = createPlayer();
+  for (const tailSeconds of [-1, NaN, Infinity, 601, null, "0.1"]) {
+    await assert.rejects(player.playSfx(song, { tailSeconds }), /tailSeconds/);
+  }
+  await player.dispose();
 });
 
 test("the facade initializes in the play call, suppresses stale work, and disposes its node", async () => {
@@ -328,6 +377,8 @@ test("the facade initializes in the play call, suppresses stale work, and dispos
   assert.equal(nodePort.messages.at(-1).id, "another");
   await player.playSfx(song);
   assert.equal(nodePort.messages.at(-1).type, "playSfx");
+  await player.playSfx(song, { tailSeconds: 0.1 });
+  assert.equal(nodePort.messages.at(-1).tailSeconds, 0.1);
 
   await player.dispose();
   await player.dispose();

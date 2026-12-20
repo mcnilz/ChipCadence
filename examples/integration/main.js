@@ -54,7 +54,7 @@ async function setup() {
 
   start.onclick = () => { void audio.play().catch(showError); };
   stop.onclick = () => audio.stop();
-  effect.onclick = () => { void audio.playSfx(click).catch(showError); };
+  effect.onclick = () => { void audio.playSfx(click, { tailSeconds: 0.1 }).catch(showError); };
   transition.onclick = async () => {
     const target = 1 - scene;
     transitioning = true;

@@ -1,3 +1,4 @@
+import { checkTailSeconds, defaultTailSeconds, maxDurationSeconds } from "./dsp/limits.js";
 import type { ResolvedSong } from "./format/model.js";
 import { createCompiledSongRenderer } from "./song-renderer.js";
 import { compileSong } from "./tracker.js";
@@ -23,18 +24,15 @@ export interface RenderedSong {
 }
 
 const blockSize = 1024;
-const maxDurationSeconds = 600;
 const maxRenderedNotes = 1_000_000;
 
 export function renderSong(
-  song: ResolvedSong, { sampleRate = 48_000, tailSeconds = 2, maxVoices, loops }: RenderOptions = {},
+  song: ResolvedSong, { sampleRate = 48_000, tailSeconds = defaultTailSeconds, maxVoices, loops }: RenderOptions = {},
 ): RenderedSong {
   if (sampleRate !== 44_100 && sampleRate !== 48_000) {
     throw new RangeError("sampleRate must be 44100 or 48000.");
   }
-  if (!Number.isFinite(tailSeconds) || tailSeconds < 0 || tailSeconds > maxDurationSeconds) {
-    throw new RangeError("tailSeconds must be finite and between 0 and 600.");
-  }
+  checkTailSeconds(tailSeconds);
   const compiled = compileSong(song, sampleRate, loops);
   const { musicalFrames, noteCount } = compiled;
   const frames = musicalFrames + Math.round(tailSeconds * sampleRate);

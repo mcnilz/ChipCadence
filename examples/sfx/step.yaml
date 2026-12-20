@@ -1,0 +1,29 @@
+version: "1.1.0"
+kind: song
+title: short-step
+bpm: 210
+rowsPerBeat: 12
+instruments:
+  shoe:
+    version: "1.1.0"
+    kind: instrument
+    name: shoe
+    oscillators:
+      - wave: sine
+        gain: 0.5
+    ampEnvelope:
+      attack: 0.002
+      decay: 0.03
+      sustain: 0.05
+      release: 0.02
+tracks:
+  foot:
+    instrument: shoe
+patterns:
+  step:
+    rows: 5
+    tracks:
+      foot:
+        - "0 F3 2 0.72"
+sequence:
+  - step

@@ -2,14 +2,16 @@
 
 ## GitHub release asset
 
-The [Release ChipCadence workflow](https://github.com/mcnilz/ChipCadence/actions/workflows/release.yml) runs when a stable library tag such as `v0.2.0` is pushed. It checks the package version at that tag, installs the locked compiler on Node.js 24 and runs `npm run release`. A separate job with `contents: write` checks the tag still points to the built commit, then creates a GitHub Release with the tested tarball or attaches it to the existing release. An existing asset with that name is preserved. The workflow uses GitHub-maintained actions, the GitHub CLI and the built-in workflow token. It does not publish to the npm registry.
+The [Release ChipCadence workflow](https://github.com/mcnilz/ChipCadence/actions/workflows/release.yml) runs when a stable library tag such as `v0.3.0` is pushed. It checks the package version at that tag, installs the locked compiler on Node.js 24 and runs `npm run release`. A separate job with `contents: write` checks the tag still points to the built commit, then creates a GitHub Release with the tested tarball or attaches it to the existing release. An existing asset with that name is preserved. The workflow uses GitHub-maintained actions, the GitHub CLI and the built-in workflow token. It does not publish to the npm registry.
 
 For a tag that was pushed before the workflow existed, open **Actions → Release ChipCadence → Run workflow** once the workflow is on the default branch. Select **main** as the workflow branch and enter the existing tag, for example `v0.2.0`. The build checks out the tag itself. Use the same procedure to retry a missing upload.
 
-After publication, the public package can be installed from the versioned release URL.
+Download the versioned archive and install it locally. This also works when npm blocks direct URL dependencies.
 
 ```powershell
-npm.cmd install --ignore-scripts https://github.com/mcnilz/ChipCadence/releases/download/v0.2.0/chipcadence-0.2.0.tgz
+New-Item -ItemType Directory -Force -Path vendor | Out-Null
+Invoke-WebRequest -Uri https://github.com/mcnilz/ChipCadence/releases/download/v0.3.0/chipcadence-0.3.0.tgz -OutFile .\vendor\chipcadence-0.3.0.tgz
+npm.cmd install --ignore-scripts .\vendor\chipcadence-0.3.0.tgz
 ```
 
 For a private repository, download the asset while signed in and follow the local archive instructions in the [README](../README.md).
@@ -31,6 +33,12 @@ npm.cmd run serve
 - Library SemVer tracks the public API, package, player and CLI. Keep `package.json`, the lockfile and `LIBRARY_VERSION` in sync. Refresh archive names in the README and game guide. During 0.x, flag incompatible changes in a new minor release. Use a fresh package version for each changed distribution.
 - YAML SemVer tracks the [authoring contract](FORMAT.md). Patch versions preserve file semantics, minor versions introduce optional features and incompatible syntax or semantics require a new major. Change `FORMAT_VERSION`, supported ranges, fixtures and documentation together when this contract changes. Library fixes can ship with the same format version.
 - Check both values using `node cli/chipcadence.mjs --version --json`. See the [acceptance checklist](ACCEPTANCE.md) and [implementation plan](IMPLEMENTATION-PLAN.md) before publishing.
+
+## Local 0.3.0 results
+
+The mixer and browser player accept [an optional tail per sound effect](API.md#repeated-sound-effects). Deploy both the player and worklet from this package. The default remains two seconds and the YAML format remains 1.1.0.
+
+All 124 tests passed on Windows. The local release check installed the archive offline, compiled the game example and rendered the 301,714-frame CLI sample. The [30-second playback check](IMPLEMENTATION-PLAN.md#9-repeated-one-shot-effects) covered both sample rates in muted Chrome and Firefox. Listening on hardware remains open.
 
 ## Local 0.2.0 results
 

@@ -84,7 +84,8 @@ function makeRenderer(
   const layerMixes = [...layers.entries()];
   const delay = song.delay === undefined ? undefined : new StereoDelay(song.delay, sampleRate);
   const cursor = compiled.createCursor();
-  const endRampFrames = Math.min(tailFrames, fadeFrames(0, sampleRate));
+  // For very short tails the fade begins inside the last musical row.
+  const endRampFrames = fadeFrames(0, sampleRate);
   let musicalEnd = cursor.musicalEndFrame ?? Infinity;
   let rampEnd = 0;
   let frame = 0;

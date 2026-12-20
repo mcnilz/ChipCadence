@@ -4,12 +4,12 @@ ChipCadence is a browser-first synthesizer and tracker for adaptive game music a
 
 ## Install in another project
 
-Download the versioned `.tgz` asset from [GitHub Releases](https://github.com/mcnilz/ChipCadence/releases) or build it locally. The GitHub-generated source archives do not include the compiled modules. See [release automation](docs/RELEASE.md#github-release-asset) for publishing and direct installation.
+Download the versioned `.tgz` asset from [GitHub Releases](https://github.com/mcnilz/ChipCadence/releases) or build it locally. The GitHub-generated source archives do not include the compiled modules. See [release automation](docs/RELEASE.md#github-release-asset) for publishing and installation commands.
 
 Copy the release archive into the consuming project. Keeping it alongside the lockfile under `vendor/` makes the install portable. From the project root run
 
 ```powershell
-npm.cmd install --ignore-scripts .\vendor\chipcadence-0.2.0.tgz
+npm.cmd install --ignore-scripts .\vendor\chipcadence-0.3.0.tgz
 .\node_modules\.bin\chipcadence.cmd --version --json
 .\node_modules\.bin\chipcadence.cmd validate .\node_modules\chipcadence\examples\planning\song.yaml
 ```
@@ -49,7 +49,7 @@ player.playCue("cue", "beat", "insert");
 
 Use `"overlay"` for a motif over the ongoing music. To switch to a different song on the next bar, use `await player.crossfade(nextSong, 1, "bar")`. See [adaptive playback](docs/API.md#adaptive-playback).
 
-**Library 0.2.0** and **YAML format 1.1.0** have independent release numbers. Read `LIBRARY_VERSION` and `FORMAT_VERSION` from `chipcadence`. Existing `version: 1` files retain format 1.0.0 semantics. Set `version: "1.1.0"` on a song to use scenes, markers and a custom meter.
+**Library 0.3.0** and **YAML format 1.1.0** have independent release numbers. Read `LIBRARY_VERSION` and `FORMAT_VERSION` from `chipcadence`. Existing `version: 1` files retain format 1.0.0 semantics. Set `version: "1.1.0"` on a song to use scenes, markers and a custom meter.
 
 ## Create a local release from source
 
@@ -61,7 +61,7 @@ npm.cmd run release
 npm.cmd run serve
 ```
 
-This builds and tests the package, checks a clean offline consumer install and writes `artifacts/chipcadence-0.2.0.tgz` and a standalone static site in `artifacts/game/`. Open the [room audio example](http://127.0.0.1:4173/game/) to try layer changes, crossfades and door sounds. The release command only creates local files.
+This builds and tests the package, checks a clean offline consumer install and writes `artifacts/chipcadence-0.3.0.tgz` and a standalone static site in `artifacts/game/`. Open the [room audio example](http://127.0.0.1:4173/game/) to try layer changes, crossfades and door sounds. The release command only creates local files.
 
 ## Build, test and listen in the source checkout
 
@@ -100,6 +100,7 @@ In `inspect --audio --json`, `durationSeconds` is the arrangement length and `au
 | [Relay at Dusk](examples/electronic/song.yaml) | An electronic groove with intro, loop and outro |
 | [Three Solenoids](examples/percussion/song.yaml) | Individual kick, snare and hi-hat followed by a combined groove |
 | [Glass Switch](examples/sfx/click.yaml), [Bakery Latch](examples/sfx/door.yaml), [Weather Signal](examples/sfx/alert.yaml) | One-shot click, door and alert effects |
+| [Short step](examples/sfx/step.yaml) | [Repeated effects](docs/API.md#repeated-sound-effects) with a 100 ms tail per call |
 
 See the [format reference](docs/FORMAT.md) to write a song.
 
