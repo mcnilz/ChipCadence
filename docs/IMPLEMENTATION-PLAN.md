@@ -83,5 +83,6 @@ In a black-box trial, an agent wrote a 12-bar ambient song with two instruments,
 - [ ] Complete the manual listening checks and remaining browser and device matrix.
 - [x] Document format v1, typed public APIs, package entry points, MIT license and the release checklist. All demo assets are original.
 - [x] Prepare and smoke-test the local npm tarball through its public entries and CLI shim.
+- [x] Automate local packaging and offline installation with lifecycle scripts disabled in the consumer. Compile the [room audio example](../examples/game/README.md) with strict TypeScript and verify its deployed worklet, layers, crossfades and effects in muted Chrome and Firefox.
 
 **Exit:** A documented, dependency-free library ready for integration into games. No full tracker editor was built.

@@ -1,8 +1,48 @@
 # ChipCadence
 
-ChipCadence is an original, browser-first software synthesizer. Author instruments and songs in YAML, then validate, inspect and render them with the CLI.
+ChipCadence is a browser-first synthesizer and tracker for adaptive game music and sound effects. Write instruments and songs in YAML, play them through an AudioWorklet or render them offline. The MIT package contains native ES modules, TypeScript declarations, a CLI and original examples. It has no runtime dependencies.
 
-## Build, test and listen
+## Install in another project
+
+Copy the release archive into the consuming project. Keeping it alongside the lockfile under `vendor/` makes the install portable. From the project root run
+
+```powershell
+npm.cmd install --ignore-scripts .\vendor\chipcadence-0.1.0.tgz
+.\node_modules\.bin\chipcadence.cmd validate .\node_modules\chipcadence\examples\planning\song.yaml
+```
+
+Use the [game integration guide](examples/game/README.md) to serve the modules and music locally. It includes a TypeScript example for a static browser client such as Adventure Chat.
+
+```js
+import { loadSong } from "chipcadence";
+import { createPlayer } from "chipcadence/browser";
+
+// Preload a self-contained YAML bundle before enabling the sound button.
+const response = await fetch("./audio/harbour.txt");
+if (!response.ok) throw new Error(`HTTP ${response.status}`);
+const song = await loadSong(await response.text());
+if (!song.ok) throw new Error(song.diagnostics.map(d => d.message).join(" "));
+const player = createPlayer({ onDiagnostic: console.error });
+player.load(song.value);
+player.setLoop(true);
+document.querySelector("#play").onclick = () => player.play().catch(console.error);
+```
+
+Serve from HTTPS or localhost. Native browser imports require the example's import map. Keep the emitted module tree together so the default worklet URL and its relative imports resolve. Call `await player.dispose()` at teardown. See the [API reference](docs/API.md) for mixer controls and offline use.
+
+## Create a local release from source
+
+From a checkout with Node.js 22, 24 or 26 and npm, run
+
+```powershell
+npm.cmd ci --no-audit --no-fund
+npm.cmd run release
+npm.cmd run serve
+```
+
+This builds and tests the package, checks a clean offline consumer install and writes `artifacts/chipcadence-0.1.0.tgz` and a standalone static site in `artifacts/game/`. Open the [room audio example](http://127.0.0.1:4173/game/) to try layer changes, crossfades and door sounds. The release command only creates local files.
+
+## Build, test and listen in the source checkout
 
 Use PowerShell 7 and Node.js 22, 24 or 26 LTS. The lockfile pins TypeScript 7.1.2 and its official native compiler packages. npm installs the compiler package for the current platform, so keep optional dependencies enabled.
 
@@ -51,10 +91,10 @@ The player can loop a marked region, mute or solo layers, crossfade to an exampl
 
 ## Use the synth directly
 
-The built entry point is `dist/index.js`. It uses native ES modules and standard JavaScript APIs.
+The installed entry point is `chipcadence`. In the source checkout the built file is `dist/index.js`.
 
 ```js
-import { createSynth, encodeWav16 } from "./dist/index.js";
+import { createSynth, encodeWav16 } from "chipcadence";
 
 const sampleRate = 48_000;
 const synth = createSynth({

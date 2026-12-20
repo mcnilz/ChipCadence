@@ -9,11 +9,14 @@ const portText = process.argv[2] ?? "4173";
 const port = Number(portText);
 const host = "127.0.0.1";
 const root = await realpath(fileURLToPath(new URL("../", import.meta.url)));
-const mounts = new Set(["player", "dist", "examples"]);
+const mounts = new Map([
+  ["player", "player"], ["dist", "dist"], ["examples", "examples"], ["game", "artifacts/game"],
+]);
 const types = new Map([
   [".html", "text/html; charset=utf-8"],
   [".css", "text/css; charset=utf-8"],
   [".js", "text/javascript; charset=utf-8"],
+  [".txt", "text/plain; charset=utf-8"],
   [".yaml", "text/yaml; charset=utf-8"],
   [".yml", "text/yaml; charset=utf-8"],
 ]);
@@ -45,6 +48,7 @@ async function serve(request, response) {
     return response.end();
   }
   if (pathname === "/player/") pathname = "/player/index.html";
+  if (pathname === "/game/") pathname = "/game/index.html";
 
   const [, mount, ...parts] = pathname.split("/");
   if (!mounts.has(mount) || parts.some(part => part === ".." || part.includes("\\") || part.includes(":"))) {
@@ -53,7 +57,7 @@ async function serve(request, response) {
   const type = types.get(extname(pathname).toLowerCase());
   if (!type) return send(response, 404, "File not found.");
 
-  const directory = resolve(root, mount);
+  const directory = resolve(root, mounts.get(mount));
   const file = await realpath(resolve(directory, ...parts));
   if (!inside(directory, file)) return send(response, 404, "File not found.");
   const info = await stat(file);

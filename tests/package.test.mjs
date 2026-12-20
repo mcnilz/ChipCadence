@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { accessSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+
+test("the release exposes typed ESM entries and a resolvable worklet", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+  assert.notEqual(manifest.private, true);
+  assert.equal(manifest.version, lock.version);
+  assert.equal(manifest.version, lock.packages[""].version);
+  assert.equal(manifest.types, "./dist/index.d.ts");
+  for (const [entry, path] of [[".", "index"], ["./browser", "browser/index"], ["./worklet", "browser/worklet"]]) {
+    const name = entry === "." ? "chipcadence" : `chipcadence/${entry.slice(2)}`;
+    assert.equal(import.meta.resolve(name), new URL(`../dist/${path}.js`, import.meta.url).href);
+    assert.equal(manifest.exports[entry].types, `./dist/${path}.d.ts`);
+    accessSync(new URL(import.meta.resolve(name)));
+    accessSync(new URL(`../dist/${path}.d.ts`, import.meta.url));
+  }
+});
 
 test("the lockfile contains only TypeScript and its official native compiler packages", () => {
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));

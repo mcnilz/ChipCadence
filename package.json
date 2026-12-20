@@ -1,32 +1,44 @@
 {
   "name": "chipcadence",
   "version": "0.1.0",
-  "private": true,
+  "description": "Browser-first synthesizer and tracker for adaptive game music and sound effects authored in YAML.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mcnilz/ChipCadence.git"
+  },
   "type": "module",
   "license": "MIT",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./dist/index.js",
-    "./browser": "./dist/browser/index.js",
-    "./worklet": "./dist/browser/worklet.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser/index.d.ts",
+      "default": "./dist/browser/index.js"
+    },
+    "./worklet": {
+      "types": "./dist/browser/worklet.d.ts",
+      "default": "./dist/browser/worklet.js"
+    }
   },
   "bin": {
     "chipcadence": "./cli/chipcadence.mjs"
   },
   "files": [
-    "dist/",
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
     "cli/chipcadence.mjs",
     "docs/",
-    "examples/",
-    "player/index.html",
-    "player/player.css",
-    "player/build/",
-    "scripts/benchmark.mjs",
-    "scripts/serve.mjs"
+    "examples/"
   ],
   "engines": {
     "node": "^22.0.0 || ^24.0.0 || ^26.0.0"
   },
   "scripts": {
+    "prepack": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && npm run build",
+    "release": "node scripts/release.mjs",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json && tsc -p player/tsconfig.json",
     "serve": "node scripts/serve.mjs",
     "test": "npm run build && node --test"

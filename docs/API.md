@@ -2,6 +2,8 @@
 
 The package exposes native ES modules. Node consumers can import `chipcadence`. Browser hosts can serve the emitted files. The browser playback entry is `chipcadence/browser` or `dist/browser/index.js`. Core APIs use no browser or Node globals. Use models produced by `validateInstrument` and `loadSong` as renderer inputs.
 
+All three entries ship TypeScript declarations. The root entry works without DOM typings. The browser entry requires DOM types. `chipcadence/worklet` identifies the processor module for deployment tools. It runs only in an AudioWorklet scope. By default the player loads `browser/worklet.js` relative to its own module. A host that transforms or moves the player should serve the whole emitted JS tree and pass the URL of its `browser/worklet.js` in `workletUrl`. The [room audio example](../examples/game/README.md) shows a static installation with an import map.
+
 ## Authoring
 
 | API | Result |
@@ -30,7 +32,7 @@ Block outputs are equal-length, non-overlapping `Float32Array` channels. Frame 0
 
 - Use `setLoop(enabled)` to change whether the marked region wraps at its next seam.
 - Use `setTrackGain(track, gain, seconds?)`, `setLayerGain(layer, gain, seconds?)` and `setSolo(layerOrNull)` for session mixing. Gains are linear 0–1. Session mix changes ramp over five milliseconds by default. At zero layer gain, notes and the transport continue.
-- Use `crossfade(song, seconds)` for an equal-power transition. Durations range from zero to 30 seconds. Zero uses a five-millisecond ramp. A crossfade in progress must finish before another starts.
+- Use `crossfade(song, seconds)` for an equal-power transition. The target starts at its beginning as soon as the command takes effect. There is no beat or bar synchronization across songs. Use layers of one song for changes that must preserve musical position. Durations range from zero to 30 seconds. Zero uses a five-millisecond ramp. A crossfade in progress must finish before another starts.
 - Use `playSfx(song)` to start an independent one-shot. The mixer allows four SFX sessions of eight voices each and two music sessions of 32 voices each. Use `setMusicGain`, `setSfxGain` and `setGain` for the music, SFX and final output respectively.
 
 `createPlayer({ workletUrl?, context?, onState?, onDiagnostic? })` is the browser facade for the same controls. `play()` and `playSfx(song)` return promises and can initialize audio when called from a user gesture. `crossfade(song, seconds)` resolves when the worklet accepts the target. Port state updates are asynchronous. Pass a custom worklet URL when your host serves the worklet at a separate location, and close the player with `await player.dispose()`. A caller-owned AudioContext stays open. Use the [standalone browser integration](../examples/integration/) for working controls.

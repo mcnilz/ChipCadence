@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChipCadence · Room audio</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "chipcadence": "./js/lib/chipcadence/index.js",
+        "chipcadence/browser": "./js/lib/chipcadence/browser/index.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <h1>Room audio</h1>
+  <button id="play" disabled>Start music</button>
+  <button id="layer" disabled>Fade out bass</button>
+  <button id="move" disabled>Change room</button>
+  <button id="door" disabled>Open door</button>
+  <button id="stop" disabled>Stop music</button>
+  <p role="status">Loading music and sound effects…</p>
+  <p role="alert"></p>
+  <script type="module">
+    import { prepareGameAudio } from "./js/audio.js";
+
+    const play = document.querySelector("#play");
+    const layer = document.querySelector("#layer");
+    const move = document.querySelector("#move");
+    const door = document.querySelector("#door");
+    const stop = document.querySelector("#stop");
+    const report = error => { document.querySelector("[role=alert]").textContent = error.message; };
+    let room = "harbour";
+    let pending = false;
+    let muted = false;
+    function show(state) {
+      if (state.status === "stopped") muted = false;
+      document.querySelector("[role=status]").textContent =
+        `${room} · ${state.status} · frame ${state.frame} · ${state.activeSfx} effects` +
+        (state.crossfading ? " · crossfading" : "");
+      move.disabled = pending || state.crossfading || state.status !== "playing";
+      layer.disabled = move.disabled;
+      layer.textContent = (muted ? "Restore " : "Fade out ") + (room === "harbour" ? "bass" : "drums");
+    }
+
+    try {
+      const { player, openDoor, enterRoom } = await prepareGameAudio({ onState: show, onDiagnostic: report });
+      play.disabled = door.disabled = stop.disabled = false;
+      play.onclick = () => player.play().catch(report);
+      layer.onclick = () => {
+        muted = !muted;
+        player.setLayerGain(room === "harbour" ? "base" : "drums", muted ? 0 : 1, 0.6);
+        show(player.state);
+      };
+      stop.onclick = () => player.stop();
+      door.onclick = () => openDoor().catch(report);
+      move.onclick = async () => {
+        const next = room === "harbour" ? "cave" : "harbour";
+        pending = move.disabled = true;
+        try {
+          void openDoor().catch(report);
+          await enterRoom(next);
+          room = next;
+          muted = false;
+        } catch (error) {
+          report(error);
+        } finally {
+          pending = false;
+          show(player.state);
+        }
+      };
+      window.addEventListener("pagehide", event => {
+        if (!event.persisted) void player.dispose();
+      });
+    } catch (error) {
+      report(error);
+    }
+  </script>
+</body>
+</html>
